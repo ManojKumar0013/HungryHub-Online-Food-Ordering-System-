@@ -1,19 +1,32 @@
 import React, { useState } from 'react';
 import { Order } from '../../types';
+import * as api from '../../api';
 import { Bike, Navigation, MapPin, Phone, MessageSquare, CheckCircle, ShieldCheck, DollarSign, Award, Power } from 'lucide-react';
 
 interface DriverDashboardProps {
   orders: Order[];
   onCompleteDeliveryWithOtp: (orderId: string, otp: string) => boolean;
   onOpenChat: (order: Order) => void;
+  driverUserId?: string;
 }
 
 export const DriverDashboard: React.FC<DriverDashboardProps> = ({
   orders,
   onCompleteDeliveryWithOtp,
   onOpenChat,
+  driverUserId = '3',
 }) => {
   const [isOnline, setIsOnline] = useState(true);
+
+  const toggleOnline = async () => {
+    const next = !isOnline;
+    setIsOnline(next);
+    try {
+      await api.updateDriverStatus(driverUserId, next ? 'Available' : 'Unavailable');
+    } catch (err) {
+      console.warn('Could not sync driver availability to backend:', err);
+    }
+  };
   const [activeOrder, setActiveOrder] = useState<Order | null>(
     orders.find((o) => o.status === 'Out for Delivery') || orders[0] || null
   );
@@ -49,7 +62,7 @@ export const DriverDashboard: React.FC<DriverDashboardProps> = ({
             <div className="flex items-center gap-2">
               <h1 className="font-display font-extrabold text-2xl sm:text-3xl">Delivery Partner App</h1>
               <button
-                onClick={() => setIsOnline(!isOnline)}
+                onClick={toggleOnline}
                 className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
                   isOnline
                     ? 'bg-emerald-400 text-slate-950 shadow-md'

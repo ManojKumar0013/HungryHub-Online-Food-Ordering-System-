@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Order, OrderStatus, FoodItem } from '../../types';
-import { ChefHat, Clock, CheckCircle2, AlertCircle, Plus, Edit2, Trash2, Search, Flame, Power } from 'lucide-react';
+import { ChefHat, Clock, CheckCircle2, AlertCircle, Plus, Edit2, Trash2, Search, Flame, Power, Volume2, VolumeX, Bell } from 'lucide-react';
 
 interface StaffDashboardProps {
   orders: Order[];
@@ -21,6 +21,52 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'kds' | 'menu'>('kds');
   const [menuSearch, setMenuSearch] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  // Play pleasant synthesized kitchen bell chime using HTML5 Web Audio API
+  const playKitchenChime = () => {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(587.33, now); // D5
+      osc1.frequency.exponentialRampToValueAtTime(880, now + 0.15); // A5
+
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(880, now);
+      osc2.frequency.exponentialRampToValueAtTime(1174.66, now + 0.25); // D6
+
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 0.5);
+      osc2.stop(now + 0.5);
+    } catch {
+      // Audio context policy fallback
+    }
+  };
+
+  const prevOrdersCountRef = useRef(orders.length);
+  useEffect(() => {
+    if (orders.length > prevOrdersCountRef.current) {
+      playKitchenChime();
+    }
+    prevOrdersCountRef.current = orders.length;
+  }, [orders.length]);
 
   // New Food Item Form State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -80,8 +126,33 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
           </div>
         </div>
 
-        {/* Quick KDS Counters */}
-        <div className="flex items-center gap-3">
+        {/* Quick KDS Counters & Sound Alert Control */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              if (next) playKitchenChime();
+            }}
+            className={`px-3 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              soundEnabled
+                ? 'bg-white/20 border-white/40 text-white shadow-sm'
+                : 'bg-black/20 border-white/10 text-white/60'
+            }`}
+            title="Toggle audio alert for new incoming orders"
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4 text-amber-200" /> : <VolumeX className="w-4 h-4 text-white/50" />}
+            <span>{soundEnabled ? 'Chime ON' : 'Muted'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={playKitchenChime}
+            className="p-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold transition-all cursor-pointer"
+            title="Test sound alert"
+          >
+            <Bell className="w-4 h-4" />
+          </button>
           <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/20 text-center">
             <span className="text-[10px] font-bold uppercase text-amber-200">Pending</span>
             <p className="font-display font-bold text-xl">{pendingOrders.length}</p>

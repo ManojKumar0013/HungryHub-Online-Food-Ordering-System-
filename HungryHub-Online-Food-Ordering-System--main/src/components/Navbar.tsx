@@ -6,7 +6,7 @@ interface NavbarProps {
   currentRole: UserRole;
   cartCount: number;
   onOpenCart: () => void;
-  onOpenAuth: () => void;
+  onOpenAuth: (mode?: 'login' | 'signup') => void;
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
   searchQuery: string;
@@ -195,12 +195,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </div>
             ) : (
-              <button
-                onClick={onOpenAuth}
-                className="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold text-xs hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
-              >
-                Sign In
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onOpenAuth('login')}
+                  className="px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 font-semibold text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  onClick={() => onOpenAuth('signup')}
+                  className="px-3.5 py-2 rounded-xl bg-[#FF6B00] text-white font-bold text-xs hover:bg-[#e05e00] shadow-sm shadow-[#FF6B00]/25 transition-all cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </div>
             )}
           </div>
         </div>

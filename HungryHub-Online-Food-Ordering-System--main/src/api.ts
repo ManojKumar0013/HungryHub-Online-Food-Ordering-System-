@@ -36,9 +36,24 @@ export async function login(email: string, password: string): Promise<{ token: s
   return data;
 }
 
-export async function register(input: {
-  name: string; email: string; phone?: string; password: string; role: UserRole;
-}): Promise<{ token: string; user: UserProfile }> {
+export interface RegisterInput {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  role: UserRole;
+  stationId?: string;
+  designation?: string;
+  restaurantId?: number;
+  vehicleType?: string;
+  vehicleNumber?: string;
+  securityToken?: string;
+  addressLine?: string;
+  city?: string;
+  zipCode?: string;
+}
+
+export async function register(input: RegisterInput): Promise<{ token: string; user: UserProfile }> {
   const data = await request<{ token: string; user: UserProfile }>('/auth/register', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -116,6 +131,36 @@ export function cartItemsToOrderItems(cartItems: CartItem[]): PlaceOrderInput['i
 }
 
 // ---------- Users / Admin ----------
+export interface AppUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  avatar?: string;
+  createdAt: string;
+  walletBalance?: number;
+  staffDesignation?: string;
+  staffRestaurantId?: string;
+  restaurantName?: string;
+  vehicleType?: string;
+  vehicleNumber?: string;
+  driverStatus?: 'Available' | 'Unavailable' | 'OnDelivery';
+  accessLevel?: string;
+}
+
+export const getAllUsers = (role?: string) =>
+  request<AppUserRecord[]>(`/users${role ? `?role=${role}` : ''}`);
+
+export const deleteUser = (id: string) =>
+  request<void>(`/users/${id}`, { method: 'DELETE' });
+
+export const updateDriverStatus = (driverId: string, status: 'Available' | 'Unavailable' | 'OnDelivery') =>
+  request<{ success: boolean }>(`/users/drivers/${driverId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+
 export const getCustomers = () => request<UserProfile[]>('/users/customers');
 export const deleteCustomer = (id: string) => request<void>(`/users/customers/${id}`, { method: 'DELETE' });
 export const getAddresses = (userId: string) => request<Address[]>(`/users/${userId}/addresses`);

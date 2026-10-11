@@ -41,12 +41,13 @@ import { AuthModal } from './components/common/AuthModal';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { ChatModal } from './components/common/ChatModal';
 
-import { Star, ShieldCheck, Database, X, Tag } from 'lucide-react';
+import { Star, ShieldCheck, Database, X, Tag, ShieldAlert, KeyRound, UserPlus } from 'lucide-react';
 
 export default function App() {
   // Theme & App State
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [currentRole, setCurrentRole] = useState<UserRole>('customer');
+  const [demoOverride, setDemoOverride] = useState(false);
   const [activeCustomerTab, setActiveCustomerTab] = useState<string>('home');
   const [showDbmsInfo, setShowDbmsInfo] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,6 +84,7 @@ export default function App() {
 
   // Modals
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedFoodForDetails, setSelectedFoodForDetails] = useState<FoodItem | null>(null);
@@ -413,7 +415,10 @@ export default function App() {
         currentRole={currentRole}
         cartCount={cartItems.reduce((sum, i) => sum + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAuth={(mode) => {
+          setAuthModalMode(mode || 'login');
+          setIsAuthOpen(true);
+        }}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         searchQuery={searchQuery}
@@ -596,8 +601,73 @@ export default function App() {
           </>
         )}
 
+        {/* Role-Based Portal Access Guard */}
+        {currentRole !== 'customer' && userProfile && userProfile.role !== currentRole && !demoOverride && (
+          <div className="max-w-2xl mx-auto my-12 p-8 rounded-[32px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl text-center space-y-6">
+            <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/10 flex items-center justify-center text-indigo-500">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+            <div className="space-y-2">
+              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
+                Restricted Portal Access
+              </span>
+              <h2 className="font-display font-black text-2xl sm:text-3xl text-zinc-900 dark:text-zinc-100">
+                {currentRole === 'admin'
+                  ? 'Administrator Core Authorization Required'
+                  : currentRole === 'staff'
+                  ? 'Kitchen & Staff Access Required'
+                  : 'Delivery Partner Portal Access Required'}
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                You are currently signed in as <strong>{user?.name || 'Customer'}</strong> ({userProfile?.role || 'customer'}). This dashboard is restricted to verified {currentRole.toUpperCase()} credentials.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <button
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setIsAuthOpen(true);
+                }}
+                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs shadow-lg hover:opacity-90 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>Sign In to {currentRole.toUpperCase()} Portal</span>
+              </button>
+              <button
+                onClick={() => {
+                  setAuthModalMode('signup');
+                  setIsAuthOpen(true);
+                }}
+                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-[#FF6B00] text-white font-bold text-xs shadow-lg hover:bg-[#e05e00] transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Create {currentRole.toUpperCase()} Account</span>
+              </button>
+            </div>
+
+            <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <button
+                onClick={() => setCurrentRole('customer')}
+                className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 font-semibold cursor-pointer"
+              >
+                ← Return to Customer App
+              </button>
+              <button
+                onClick={() => {
+                  setDemoOverride(true);
+                  addToast(`Demo Bypass Enabled: Viewing ${currentRole.toUpperCase()} Dashboard`, 'info');
+                }}
+                className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold cursor-pointer"
+              >
+                ⚡ Bypass for Demo Evaluation
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* MODULE 2: KITCHEN & STAFF MODULE */}
-        {currentRole === 'staff' && (
+        {currentRole === 'staff' && (userProfile?.role === 'staff' || demoOverride || !userProfile) && (
           <StaffDashboard
             orders={orders}
             onUpdateOrderStatus={handleUpdateOrderStatus}
@@ -609,7 +679,7 @@ export default function App() {
         )}
 
         {/* MODULE 3: DELIVERY PARTNER MODULE */}
-        {currentRole === 'driver' && (
+        {currentRole === 'driver' && (userProfile?.role === 'driver' || demoOverride || !userProfile) && (
           <DriverDashboard
             orders={orders}
             onCompleteDeliveryWithOtp={handleCompleteDeliveryWithOtp}
@@ -618,7 +688,7 @@ export default function App() {
         )}
 
         {/* MODULE 4: ADMINISTRATOR MODULE */}
-        {currentRole === 'admin' && (
+        {currentRole === 'admin' && (userProfile?.role === 'admin' || demoOverride || !userProfile) && (
           <AdminDashboard
             orders={orders}
             restaurants={restaurants}
@@ -656,6 +726,7 @@ export default function App() {
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         initialRole={currentRole}
+        initialMode={authModalMode}
         onLoginSuccess={(u) => {
           setUser(u);
           addToast(`Logged in as ${u.name}!`, 'success');

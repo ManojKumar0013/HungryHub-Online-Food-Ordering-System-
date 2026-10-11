@@ -25,12 +25,36 @@ router.post('/login', async (req, res) => {
   res.json({ token, user: profile });
 });
 
-// POST /api/auth/register  { name, email, phone, password, role }
+// POST /api/auth/register  { name, email, phone, password, role, ... }
 router.post('/register', async (req, res) => {
-  const { name, email, phone, password, role = 'customer' } = req.body;
+  const {
+    name,
+    email,
+    phone,
+    password,
+    role = 'customer',
+    stationId,
+    designation,
+    restaurantId,
+    vehicleType,
+    vehicleNumber,
+    securityToken,
+    addressLine,
+    city,
+    zipCode,
+  } = req.body;
+
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email and password are required' });
   }
+
+  // Admin security key verification
+  if (role === 'admin') {
+    if (!securityToken || securityToken.trim() !== 'MASTER-KEY-882') {
+      return res.status(403).json({ error: 'Valid Master Security Key is required for Admin registration (Demo Key: MASTER-KEY-882).' });
+    }
+  }
+
   const dbRole = ROLE_MAP[role] || 'Customer';
 
   const existing = await query('SELECT 1 FROM app_user WHERE email = $1', [email]);
@@ -45,13 +69,39 @@ router.post('/register', async (req, res) => {
   const user = rows[0];
 
   if (dbRole === 'Customer') {
-    await query('INSERT INTO customer (user_id) VALUES ($1)', [user.user_id]);
+    await query('INSERT INTO customer (user_id, wallet_balance) VALUES ($1, $2)', [user.user_id, 100.00]);
+    if (addressLine || city) {
+      await query(
+        `INSERT INTO customer_address (customer_id, title, address_line, city, zip_code, is_default)
+         VALUES ($1, $2, $3, $4, $5, true)`,
+        [user.user_id, 'Primary Address', addressLine || 'Flat 402, Green Valley Apartments', city || 'Hyderabad', zipCode || '500081']
+      );
+    }
+  } else if (dbRole === 'Staff') {
+    let restId = restaurantId;
+    if (!restId && stationId) {
+      const match = stationId.match(/\d+/);
+      if (match) {
+        const found = await query('SELECT restaurant_id FROM restaurant WHERE restaurant_id = $1', [parseInt(match[0])]);
+        if (found.rows.length) restId = found.rows[0].restaurant_id;
+      }
+    }
+    if (!restId) {
+      const firstRest = await query('SELECT restaurant_id FROM restaurant ORDER BY restaurant_id ASC LIMIT 1');
+      restId = firstRest.rows[0]?.restaurant_id || 1;
+    }
+    await query(
+      'INSERT INTO staff (user_id, restaurant_id, designation) VALUES ($1, $2, $3)',
+      [user.user_id, restId, designation || 'Kitchen Staff']
+    );
   } else if (dbRole === 'DeliveryPartner') {
-    await query('INSERT INTO delivery_partner (user_id) VALUES ($1)', [user.user_id]);
+    await query(
+      'INSERT INTO delivery_partner (user_id, vehicle_type, vehicle_number, availability_status) VALUES ($1, $2, $3, $4)',
+      [user.user_id, vehicleType || 'EV Scooter', vehicleNumber || 'TS 09 HH 1010', 'Available']
+    );
   } else if (dbRole === 'Admin') {
-    await query('INSERT INTO admin_user (user_id) VALUES ($1)', [user.user_id]);
+    await query('INSERT INTO admin_user (user_id, access_level) VALUES ($1, $2)', [user.user_id, 'Full']);
   }
-  // Staff requires a restaurant_id — left to an admin to assign for now.
 
   const profile = await loadProfile(user);
   const token = signToken({ userId: user.user_id, role: user.role });
