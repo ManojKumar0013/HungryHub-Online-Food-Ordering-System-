@@ -8,7 +8,6 @@ import {
   OrderStatus,
   Review,
   Coupon,
-  Address,
   UserProfile,
   FoodVariant,
   Topping,
@@ -16,7 +15,6 @@ import {
 import * as api from './api';
 
 // Components
-import { RoleSwitcher } from './components/RoleSwitcher';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HeroSection } from './components/customer/HeroSection';
@@ -31,15 +29,13 @@ import { RestaurantDetailView } from './components/customer/RestaurantDetailView
 import { UserProfileView } from './components/customer/UserProfileView';
 import { RestaurantsView } from './components/customer/RestaurantsView';
 import { OrdersView } from './components/customer/OrdersView';
-import { getLocalizedRestaurants } from './utils/locationHelper';
 
 import { StaffDashboard } from './components/staff/StaffDashboard';
 import { DriverDashboard } from './components/driver/DriverDashboard';
-import { AdminDashboard } from './components/admin/AdminDashboard';
+const AdminDashboard = React.lazy(async () => ({default:(await import('./components/admin/AdminDashboard')).AdminDashboard}));
 
 import { AuthModal } from './components/common/AuthModal';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
-import { ChatModal } from './components/common/ChatModal';
 
 import { Star, ShieldCheck, Database, X, Tag, ShieldAlert, KeyRound, UserPlus } from 'lucide-react';
 
@@ -47,16 +43,15 @@ export default function App() {
   // Theme & App State
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [currentRole, setCurrentRole] = useState<UserRole>('customer');
-  const [demoOverride, setDemoOverride] = useState(false);
+
   const [activeCustomerTab, setActiveCustomerTab] = useState<string>('home');
-  const [showDbmsInfo, setShowDbmsInfo] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Data Collections — now loaded from the Postgres-backed API instead of mockData.ts
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [foodItems, setFoodItems] = useState<FoodItem[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [addresses, setAddresses] = useState<Address[]>([]);
+
   const [reviews, setReviews] = useState<Review[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string; icon: string }[]>([
@@ -64,8 +59,6 @@ export default function App() {
   ]);
   const [favorites, setFavorites] = useState<string[]>([]);
 
-  // Current User — populated by a real /api/auth/login call (see loadDemoSession below
-  // and the updated AuthModal), instead of the old hardcoded mock object.
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
@@ -75,7 +68,7 @@ export default function App() {
   // Filters & Selected State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedLocation, setSelectedLocation] = useState('Hitech City, Hyderabad');
+  const [selectedLocation, setSelectedLocation] = useState('Hyderabad');
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
 
   // Cart (kept purely client-side until checkout — see database/schema.sql notes on CART/CART_ITEM)
@@ -89,7 +82,7 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedFoodForDetails, setSelectedFoodForDetails] = useState<FoodItem | null>(null);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<Order | null>(null);
-  const [selectedOrderForChat, setSelectedOrderForChat] = useState<Order | null>(null);
+
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -112,23 +105,21 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [restaurantData, foodData, couponData, categoryData, reviewData, orderData, customerData] =
+        const [restaurantData, foodData, couponData, categoryData, reviewData] =
           await Promise.all([
             api.getRestaurants(),
             api.getFoodItems(),
             api.getCoupons(),
             api.getCategories(),
             api.getReviews(),
-            api.getOrders(),
-            api.getCustomers(),
+
           ]);
         setRestaurants(restaurantData);
         setFoodItems(foodData);
         setCoupons(couponData);
         if (categoryData.length) setCategories(categoryData);
         setReviews(reviewData);
-        setOrders(orderData);
-        setCustomersList(customerData);
+
       } catch (err) {
         console.error('Failed to load data from API', err);
         addToast('Could not reach the HungryHub API — is the backend running?', 'error');
@@ -138,20 +129,51 @@ export default function App() {
     })();
   }, []);
 
-  // Auto sign-in as the seeded demo customer so the app is usable immediately,
-  // the same way the old mock data pre-filled a logged-in user.
+  function enter(profile:UserProfile) {
+    setCurrentRole(profile.role);
+    setUserProfile(profile);
+    setUser(profile);
+    setIsAuthOpen(false);
+    if (profile.role === 'customer' && sessionStorage.getItem('hungryhub:checkout:' + profile.id)) setIsCheckoutOpen(true);
+  }
+  function logout() {
+    localStorage.removeItem('hungryhub_token');
+    setCurrentRole('customer'); setUserProfile(null); setUser(null);
+    setOrders([]); setCustomersList([]); setActiveCustomerTab('home');
+    setSelectedOrderForTracking(null); setIsCheckoutOpen(false); setIsCartOpen(false);
+    setCartItems([]); setAppliedCoupon(null); setFavorites([]);
+  }
   useEffect(() => {
-    (async () => {
-      try {
-        const { user: profile } = await api.login('customer@hungryhub.in', 'demo1234');
-        setUserProfile(profile);
-        setUser({ name: profile.name, email: profile.email });
-        setAddresses(profile.addresses);
-      } catch (err) {
-        console.error('Demo auto-login failed — is the backend seeded? (npm run db:setup)', err);
-      }
-    })();
+    let active = true;
+    const token = localStorage.getItem('hungryhub_token');
+    if (token) api.getProfile().then(profile => {
+      if (active && localStorage.getItem('hungryhub_token') === token) enter(profile);
+    }).catch(err=>addToast(err.message,'error'));
+    const syncAccount = (event:StorageEvent) => {
+      if (event.key==='hungryhub_token') window.location.reload();
+    };
+    window.addEventListener('storage',syncAccount);
+    window.addEventListener('hungryhub:logout',logout);
+    return () => {active=false;window.removeEventListener('storage',syncAccount);window.removeEventListener('hungryhub:logout',logout);};
   }, []);
+  useEffect(() => {
+    if (!userProfile) return;
+    let active = true;
+    let timer:ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const data = await api.getOrders();
+        if (active) setOrders(data);
+      } catch (err) {
+        if (active) addToast(err instanceof Error ? err.message : 'Orders could not load.','error');
+      } finally {
+        if (active) timer=setTimeout(refresh,12000);
+      }
+    }
+    refresh();
+    if (userProfile.role === 'admin') api.getCustomers().then(data=>{if(active)setCustomersList(data);}).catch(err=>addToast(err.message,'error'));
+    return () => {active=false;clearTimeout(timer);};
+  },[userProfile]);
 
   // Theme effect for full screen body and html
   useEffect(() => {
@@ -177,7 +199,7 @@ export default function App() {
       role: currentRole,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
       walletBalance: 0,
-      addresses,
+      addresses: [],
     };
 
   // Favorite toggle (kept purely client-side — not part of the DB schema)
@@ -191,10 +213,20 @@ export default function App() {
     }
   };
 
+  function canAdd(food:FoodItem) {
+    if (!food.isAvailable || !restaurants.find(r=>r.id === food.restaurantId)?.isOpen) {
+      addToast('This dish is currently unavailable.','error'); return false;
+    }
+    if (cartItems.length && cartItems[0].food.restaurantId !== food.restaurantId) {
+      addToast('Finish or empty your cart before ordering from another restaurant.','info'); return false;
+    }
+    return true;
+  }
   // Add to Cart Simple
   const handleAddToCartSimple = (food: FoodItem) => {
+    if (!canAdd(food)) return;
     setCartItems((prev) => {
-      const existing = prev.find((item) => item.food.id === food.id && !item.selectedVariant);
+      const existing = prev.find((item) => item.food.id === food.id && !item.selectedVariant && !item.selectedToppings?.length && !item.specialInstructions);
       if (existing) {
         return prev.map((item) =>
           item.id === existing.id
@@ -223,6 +255,7 @@ export default function App() {
     selectedToppings?: Topping[],
     specialInstructions?: string
   ) => {
+    if (!canAdd(food)) return;
     let unitPrice = food.price;
     if (selectedVariant) unitPrice += selectedVariant.priceExtra;
     if (selectedToppings) unitPrice += selectedToppings.reduce((sum, t) => sum + t.price, 0);
@@ -267,39 +300,10 @@ export default function App() {
     addToast('Item removed from cart', 'info');
   };
 
-  // Place Order Completion — now persists to Postgres via POST /api/orders.
-  // CheckoutModal still builds a client-side Order object (for its own confetti/UX
-  // timing); we take the fields we need from it and let the server generate the
-  // real order id, OTP, and delivery-partner assignment.
-  const handlePlaceOrder = async (clientOrder: Order) => {
-    if (!userProfile) {
-      addToast('Please log in before placing an order', 'error');
-      return;
-    }
-    try {
-      const serverOrder = await api.placeOrder({
-        customerId: userProfile.id,
-        restaurantId: clientOrder.restaurantId,
-        items: api.cartItemsToOrderItems(clientOrder.items),
-        subtotal: clientOrder.subtotal,
-        tax: clientOrder.tax,
-        deliveryFee: clientOrder.deliveryFee,
-        discount: clientOrder.discount,
-        total: clientOrder.total,
-        paymentMethod: clientOrder.paymentMethod,
-        deliveryAddress: clientOrder.deliveryAddress,
-      });
-      setOrders((prev) => [serverOrder, ...prev]);
-      setCartItems([]);
-      setAppliedCoupon(null);
-      setSelectedOrderForTracking(serverOrder);
-      addToast(`Order ${serverOrder.id} placed successfully! 🎉`, 'success');
-    } catch (err) {
-      console.error(err);
-      addToast('Could not place your order — please try again.', 'error');
-    }
+  const handlePlaceOrder = (order:Order) => {
+    setOrders(prev=>[order,...prev.filter(o=>o.id !== order.id)]);
+    setCartItems([]); setAppliedCoupon(null);
   };
-
   // Staff order status change — persists via PATCH /api/orders/:id/status
   const handleUpdateOrderStatus = async (orderId: string, newStatus: OrderStatus) => {
     try {
@@ -308,21 +312,25 @@ export default function App() {
       addToast(`Order ${orderId} updated to "${newStatus}"`, 'info');
     } catch (err) {
       console.error(err);
-      addToast('Could not update order status', 'error');
+      addToast(err instanceof Error ? err.message : 'Could not update order status', 'error');
     }
   };
 
   // Reorder past order
   const handleReorder = (ord: Order) => {
-    const newCartItems = ord.items.map((item, idx) => ({
-      id: `reorder-${Date.now()}-${idx}`,
-      food: item.food,
-      quantity: item.quantity,
-      selectedVariant: item.selectedVariant,
-      selectedToppings: item.selectedToppings,
-      itemTotal: item.itemTotal,
-    }));
-    setCartItems((prev) => [...prev, ...newCartItems]);
+    const newCartItems:CartItem[] = [];
+    for (const item of ord.items) {
+      const food=foodItems.find(f=>f.id===item.food.id);
+      if (!food || !canAdd(food)) return;
+      const variant=food.variants?.find(v=>v.name===item.selectedVariant?.name);
+      const toppings=(food.toppings||[]).filter(t=>item.selectedToppings?.some(old=>old.id===t.id));
+      if ((item.selectedVariant && !variant) || toppings.length !== (item.selectedToppings?.length || 0)) {
+        addToast('Options for this dish changed. Select it again from the menu.','info'); return;
+      }
+      newCartItems.push({...item,id:crypto.randomUUID(),food,selectedVariant:variant,selectedToppings:toppings,
+        itemTotal:(food.price+(variant?.priceExtra||0)+toppings.reduce((sum,t)=>sum+t.price,0))*item.quantity});
+    }
+    setCartItems(prev=>[...prev,...newCartItems]);
     setIsCartOpen(true);
     addToast(`Added ${ord.items.length} items from ${ord.restaurantName} to your cart! 🛒`, 'success');
   };
@@ -378,7 +386,12 @@ export default function App() {
   };
 
   // Filtered lists
+  const city = selectedLocation.split(',').at(-1)?.trim();
+  const localizedRestaurants = restaurants.filter(r=>r.city === city);
+  const cities = [...new Set<string>(restaurants.map(r=>r.city).filter((city):city is string=>!!city))];
+  const cartRestaurant = restaurants.find(r=>r.id === cartItems[0]?.food.restaurantId);
   const filteredFoodList = foodItems.filter((f) => {
+    if (!localizedRestaurants.some(r=>r.id === f.restaurantId)) return false;
     const matchesSearch =
       f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       f.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -387,7 +400,7 @@ export default function App() {
     return matchesSearch && matchesCategory;
   });
 
-  const localizedRestaurants = getLocalizedRestaurants(restaurants, selectedLocation);
+
 
   const filteredRestaurants = localizedRestaurants.filter((r) => {
     const matchesSearch =
@@ -414,7 +427,10 @@ export default function App() {
       <Navbar
         currentRole={currentRole}
         cartCount={cartItems.reduce((sum, i) => sum + i.quantity, 0)}
-        onOpenCart={() => setIsCartOpen(true)}
+        onOpenCart={() => {
+          if(userProfile && sessionStorage.getItem('hungryhub:checkout:'+userProfile.id)) setIsCheckoutOpen(true);
+          else setIsCartOpen(true);
+        }}
         onOpenAuth={(mode) => {
           setAuthModalMode(mode || 'login');
           setIsAuthOpen(true);
@@ -423,17 +439,14 @@ export default function App() {
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        locations={cities}
         selectedLocation={selectedLocation}
-        onSelectLocation={setSelectedLocation}
+        onSelectLocation={value=>{setSelectedLocation(value);setSelectedRestaurant(null);}}
         user={user}
-        onLogout={() => {
-          localStorage.removeItem('hungryhub_token');
-          setUser(null);
-          setUserProfile(null);
-          addToast('Signed out', 'info');
-        }}
+        onLogout={logout}
         activeCustomerTab={activeCustomerTab}
         setActiveCustomerTab={(tab) => {
+          if (!userProfile && ['orders','profile'].includes(tab)) {setAuthModalMode('login');setIsAuthOpen(true);return;}
           setActiveCustomerTab(tab);
           setSelectedRestaurant(null);
         }}
@@ -451,8 +464,14 @@ export default function App() {
                 onAddToCart={handleAddToCartSimple}
                 onOpenFoodDetails={(f) => setSelectedFoodForDetails(f)}
                 onBack={() => setSelectedRestaurant(null)}
-                reviews={reviews}
-                onAddReview={(rev) => setReviews([rev, ...reviews])}
+                reviews={reviews.filter(r=>r.restaurantId === selectedRestaurant.id)}
+                onAddReview={async (rating,comment) => {
+                  if (!userProfile) {setAuthModalMode('login');setIsAuthOpen(true);return false;}
+                  try {
+                    const saved = await api.addReview({restaurantId:selectedRestaurant.id,rating,comment,userName:userProfile.name});
+                    setReviews(prev=>[saved,...prev]);return true;
+                  } catch (err) {addToast(err instanceof Error ? err.message : 'Review could not be saved.','error');return false;}
+                }}
                 favorites={favorites}
                 onToggleFavoriteFood={toggleFavorite}
               />
@@ -601,77 +620,13 @@ export default function App() {
           </>
         )}
 
-        {/* Role-Based Portal Access Guard */}
-        {currentRole !== 'customer' && userProfile && userProfile.role !== currentRole && !demoOverride && (
-          <div className="max-w-2xl mx-auto my-12 p-8 rounded-[32px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl text-center space-y-6">
-            <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/10 flex items-center justify-center text-indigo-500">
-              <ShieldAlert className="w-8 h-8" />
-            </div>
-            <div className="space-y-2">
-              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
-                Restricted Portal Access
-              </span>
-              <h2 className="font-display font-black text-2xl sm:text-3xl text-zinc-900 dark:text-zinc-100">
-                {currentRole === 'admin'
-                  ? 'Administrator Core Authorization Required'
-                  : currentRole === 'staff'
-                  ? 'Kitchen & Staff Access Required'
-                  : 'Delivery Partner Portal Access Required'}
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                You are currently signed in as <strong>{user?.name || 'Customer'}</strong> ({userProfile?.role || 'customer'}). This dashboard is restricted to verified {currentRole.toUpperCase()} credentials.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-              <button
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setIsAuthOpen(true);
-                }}
-                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs shadow-lg hover:opacity-90 transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <KeyRound className="w-4 h-4" />
-                <span>Sign In to {currentRole.toUpperCase()} Portal</span>
-              </button>
-              <button
-                onClick={() => {
-                  setAuthModalMode('signup');
-                  setIsAuthOpen(true);
-                }}
-                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-[#FF6B00] text-white font-bold text-xs shadow-lg hover:bg-[#e05e00] transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Create {currentRole.toUpperCase()} Account</span>
-              </button>
-            </div>
-
-            <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <button
-                onClick={() => setCurrentRole('customer')}
-                className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 font-semibold cursor-pointer"
-              >
-                ← Return to Customer App
-              </button>
-              <button
-                onClick={() => {
-                  setDemoOverride(true);
-                  addToast(`Demo Bypass Enabled: Viewing ${currentRole.toUpperCase()} Dashboard`, 'info');
-                }}
-                className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold cursor-pointer"
-              >
-                ⚡ Bypass for Demo Evaluation
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* MODULE 2: KITCHEN & STAFF MODULE */}
-        {currentRole === 'staff' && (userProfile?.role === 'staff' || demoOverride || !userProfile) && (
+        {currentRole === 'staff' && (userProfile?.role === 'staff') && (
           <StaffDashboard
             orders={orders}
             onUpdateOrderStatus={handleUpdateOrderStatus}
-            foodItems={foodItems}
+            restaurantId={userProfile.restaurantId!}
+            foodItems={foodItems.filter(f=>f.restaurantId===userProfile.restaurantId)}
             onToggleFoodAvailability={handleToggleFoodAvailability}
             onAddFoodItem={handleAddFoodItem}
             onDeleteFoodItem={handleDeleteFoodItem}
@@ -679,31 +634,22 @@ export default function App() {
         )}
 
         {/* MODULE 3: DELIVERY PARTNER MODULE */}
-        {currentRole === 'driver' && (userProfile?.role === 'driver' || demoOverride || !userProfile) && (
+        {currentRole === 'driver' && (userProfile?.role === 'driver') && (
           <DriverDashboard
             orders={orders}
             onCompleteDeliveryWithOtp={handleCompleteDeliveryWithOtp}
-            onOpenChat={(ord) => setSelectedOrderForChat(ord)}
+            cities={cities} profile={userProfile}
           />
         )}
 
         {/* MODULE 4: ADMINISTRATOR MODULE */}
-        {currentRole === 'admin' && (userProfile?.role === 'admin' || demoOverride || !userProfile) && (
-          <AdminDashboard
+        {currentRole === 'admin' && (userProfile?.role === 'admin') && (
+          <React.Suspense fallback={<p>Loading administration…</p>}><AdminDashboard
             orders={orders}
             restaurants={restaurants}
             foodItems={foodItems}
             customers={customersList}
-            onDeleteCustomer={async (id) => {
-              try {
-                await api.deleteCustomer(id);
-                setCustomersList((prev) => prev.filter((c) => c.id !== id));
-                addToast('Customer record removed from database', 'info');
-              } catch (err) {
-                console.error(err);
-                addToast('Could not remove customer', 'error');
-              }
-            }}
+            onDeleteCustomer={id=>setCustomersList(prev=>prev.filter(c=>c.id!==id))}
             onAddRestaurant={async (r) => {
               try {
                 const created = await api.addRestaurant(r);
@@ -714,7 +660,7 @@ export default function App() {
                 addToast('Could not register restaurant', 'error');
               }
             }}
-          />
+          /></React.Suspense>
         )}
       </main>
 
@@ -722,26 +668,7 @@ export default function App() {
       <Footer />
 
       {/* All Dialogs & Modals */}
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        initialRole={currentRole}
-        initialMode={authModalMode}
-        onLoginSuccess={(u) => {
-          setUser(u);
-          addToast(`Logged in as ${u.name}!`, 'success');
-        }}
-        onRoleLoginSuccess={(role, u, profile) => {
-          setCurrentRole(role);
-          setUser(u);
-          if (profile) {
-            setUserProfile(profile);
-            setAddresses(profile.addresses);
-          }
-          addToast(`Authenticated as ${role.toUpperCase()} Portal User (${u.name})`, 'success');
-        }}
-      />
-
+      {isAuthOpen && <AuthModal initialMode={authModalMode} onClose={()=>setIsAuthOpen(false)} onSuccess={enter}/>}
       <FoodDetailsModal
         food={selectedFoodForDetails}
         onClose={() => setSelectedFoodForDetails(null)}
@@ -758,34 +685,22 @@ export default function App() {
         onRemoveItem={handleRemoveCartItem}
         onProceedToCheckout={() => {
           setIsCartOpen(false);
-          setIsCheckoutOpen(true);
+          if (userProfile?.role === 'customer') setIsCheckoutOpen(true);
+          else {setAuthModalMode('login');setIsAuthOpen(true);}
         }}
         appliedCoupon={appliedCoupon}
         onApplyCoupon={setAppliedCoupon}
+        freeDelivery={!!cartRestaurant?.isFreeDelivery}
         availableCoupons={coupons}
       />
 
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        cartItems={cartItems}
-        addresses={addresses}
-        appliedCoupon={appliedCoupon}
-        onPlaceOrder={handlePlaceOrder}
-        selectedLocation={selectedLocation}
-      />
-
-      <OrderTrackingModal
-        order={selectedOrderForTracking}
-        onClose={() => setSelectedOrderForTracking(null)}
-        onOpenChat={(ord) => setSelectedOrderForChat(ord)}
-      />
-
-      <ChatModal
-        order={selectedOrderForChat}
-        onClose={() => setSelectedOrderForChat(null)}
-      />
-
+      {isCheckoutOpen && userProfile?.role === 'customer' && <CheckoutModal
+        restaurant={cartRestaurant} user={userProfile} cartItems={cartItems} appliedCoupon={appliedCoupon}
+        onClose={()=>setIsCheckoutOpen(false)} onPlaced={handlePlaceOrder}
+        onTrack={order=>{setIsCheckoutOpen(false);setSelectedOrderForTracking(order);}}
+      />}
+      <OrderTrackingModal order={orders.find(o=>o.id===selectedOrderForTracking?.id) || selectedOrderForTracking}
+        onClose={()=>setSelectedOrderForTracking(null)} />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>
   );

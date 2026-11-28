@@ -7,6 +7,9 @@ export interface UserProfile {
   phone: string;
   role: UserRole;
   avatar: string;
+  restaurantId?: string;
+  driverStatus?: string;
+  serviceCity?:string;
   walletBalance: number;
   addresses: Address[];
 }
@@ -64,6 +67,7 @@ export interface FoodItem {
 }
 
 export interface Restaurant {
+  city?: string;
   id: string;
   name: string;
   cuisine: string[];
@@ -115,7 +119,7 @@ export interface Order {
   discount: number;
   total: number;
   status: OrderStatus;
-  paymentMethod: 'UPI' | 'Card' | 'Wallet' | 'COD';
+  paymentMethod: 'UPI' | 'Card' | 'Wallet' | 'COD' | 'Razorpay';
   paymentStatus: 'Paid' | 'Pending' | 'Failed';
   deliveryAddress: Address;
   driverId?: string;
@@ -128,6 +132,7 @@ export interface Order {
 }
 
 export interface Review {
+  restaurantId?: string;
   id: string;
   userName: string;
   userAvatar: string;

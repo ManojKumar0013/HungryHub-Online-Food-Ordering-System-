@@ -9,10 +9,8 @@
 -- and DELIVERY out of ORDERS.
 -- =====================================================================
 
-DROP SCHEMA IF EXISTS public CASCADE;
-CREATE SCHEMA public;
+-- Run only against an empty HungryHub database.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto; -- for password hashing (crypt/gen_salt)
 
 -- ---------------------------------------------------------------------
 -- RESTAURANT  (created before USER/STAFF because STAFF references it)

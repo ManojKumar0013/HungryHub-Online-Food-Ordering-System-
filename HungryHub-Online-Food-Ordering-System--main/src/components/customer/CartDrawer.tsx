@@ -3,6 +3,7 @@ import { CartItem, Coupon } from '../../types';
 import { X, ShoppingBag, Plus, Minus, Trash2, Tag, ArrowRight, Check } from 'lucide-react';
 
 interface CartDrawerProps {
+  freeDelivery:boolean;
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
@@ -23,7 +24,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onProceedToCheckout,
   appliedCoupon,
   onApplyCoupon,
-  availableCoupons,
+  freeDelivery, availableCoupons,
 }) => {
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -32,7 +33,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.itemTotal, 0);
   const tax = subtotal * 0.09; // 9% GST / Tax
-  const deliveryFee = subtotal > 350 || subtotal === 0 ? 0 : 30;
+  const deliveryFee = freeDelivery || subtotal > 350 || subtotal === 0 ? 0 : 30;
 
   let discount = 0;
   if (appliedCoupon && subtotal >= appliedCoupon.minOrder) {

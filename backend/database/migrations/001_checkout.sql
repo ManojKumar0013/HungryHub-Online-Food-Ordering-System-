@@ -1,0 +1,13 @@
+CREATE UNIQUE INDEX IF NOT EXISTS app_user_email_ci ON app_user(lower(email));
+ALTER TABLE payment ADD COLUMN IF NOT EXISTS checkout_key UUID;
+ALTER TABLE payment ADD COLUMN IF NOT EXISTS request_hash TEXT;
+ALTER TABLE payment ADD COLUMN IF NOT EXISTS gateway_order TEXT;
+ALTER TABLE payment ADD COLUMN IF NOT EXISTS gateway_payment TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS payment_checkout_key ON payment(checkout_key);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_gateway_order ON payment(gateway_order);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_gateway_payment ON payment(gateway_payment);
+ALTER TABLE payment DROP CONSTRAINT IF EXISTS payment_payment_method_check;
+ALTER TABLE payment ADD CONSTRAINT payment_payment_method_check CHECK(payment_method IN ('UPI','Card','Wallet','COD','Razorpay'));
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS otp_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS otp_retry_at TIMESTAMPTZ;
+ALTER TABLE delivery_partner ADD COLUMN IF NOT EXISTS service_city VARCHAR(50);

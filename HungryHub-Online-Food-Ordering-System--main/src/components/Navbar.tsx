@@ -11,6 +11,7 @@ interface NavbarProps {
   onToggleDarkMode: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  locations:string[];
   selectedLocation: string;
   onSelectLocation: (loc: string) => void;
   user: { name: string; email: string } | null;
@@ -28,7 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleDarkMode,
   searchQuery,
   onSearchChange,
-  selectedLocation,
+  locations, selectedLocation,
   onSelectLocation,
   user,
   onLogout,
@@ -37,15 +38,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-
-  const locations = [
-    'Hitech City, Hyderabad',
-    'Banjara Hills, Hyderabad',
-    'Koramangala, Bengaluru',
-    'Indiranagar, Bengaluru',
-    'Connaught Place, New Delhi',
-    'Bandra West, Mumbai',
-  ];
 
   return (
     <>
@@ -126,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Cart Button (Customer Role) */}
             {currentRole === 'customer' && (
               <button
+                aria-label="Open cart"
                 onClick={onOpenCart}
                 className="relative flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#FF6B00] text-white font-semibold text-sm hover:bg-[#e05e00] active:scale-95 transition-all shadow-md shadow-[#FF6B00]/25"
               >
@@ -161,26 +154,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{user.name}</p>
                       <p className="text-[11px] text-zinc-500 truncate">{user.email}</p>
                     </div>
-                    <button
-                      onClick={() => {
-                        setActiveCustomerTab('profile');
-                        setShowProfileMenu(false);
-                      }}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2"
-                    >
-                      <UserIcon className="w-4 h-4 text-zinc-400" />
-                      Profile & Wallet
-                    </button>
-                    <button
-                      onClick={() => {
-                        setActiveCustomerTab('favorites');
-                        setShowProfileMenu(false);
-                      }}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2"
-                    >
-                      <Heart className="w-4 h-4 text-rose-500" />
-                      Favorite Food & Places
-                    </button>
+                    {currentRole==='customer' && <button className="block px-4 py-2" onClick={()=>{setActiveCustomerTab('profile');setShowProfileMenu(false);}}>My profile</button>}
                     <button
                       onClick={() => {
                         onLogout();
@@ -212,6 +186,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
         </div>
+        {currentRole==='customer' && <nav aria-label="Mobile navigation" className="md:hidden flex justify-around py-2 text-xs font-bold border-t border-zinc-200">
+          {[['home','Browse'],['restaurants','Restaurants'],['offers','Offers'],['orders','My orders']].map(([tab,label])=><button key={tab} onClick={()=>setActiveCustomerTab(tab)}>{label}</button>)}
+        </nav>}
       </header>
 
       {/* Location Selection Modal */}
@@ -219,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-zinc-200 dark:border-zinc-800">
             <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1">Select Delivery Location</h3>
-            <p className="text-xs text-zinc-500 mb-4">Choose your neighborhood for accurate delivery times</p>
+            <p className="text-xs text-zinc-500 mb-4">Choose a city to see its restaurants</p>
             <div className="space-y-2 mb-6">
               {locations.map((loc) => (
                 <button

@@ -62,50 +62,11 @@ Typical relationships include:
 | Database | PostgreSQL | Neon |
 | Database driver | `pg` (node-postgres) | Backend service |
 
-## 💻 Local Development
+## Checkout and delivery
 
-### 1. Backend
+Customers choose an open restaurant in their city and pay through Razorpay Test Mode or cash on delivery. Online orders reach the kitchen after capture verification. Staff prepare orders for their restaurant, an online rider in the delivery city receives the handover, and the customer’s delivery code confirms receipt. Order tracking updates from the database.
 
-```bash
-cd backend
-npm install
-```
-
-Create a local `backend/.env` file using the variable names required by the backend's `.env.example`. For a local database, configure the PostgreSQL connection settings. For the hosted database, configure `DATABASE_URL` securely. Never commit `.env` files or database credentials.
-
-Start the backend using the script defined in `backend/package.json`, commonly:
-
-```bash
-npm start
-```
-
-Check the local health endpoint at `http://localhost:4000/api/health` if the backend is configured to use port `4000`.
-
-### 2. Frontend
-
-Open a second terminal and navigate to the frontend directory that contains its `package.json` and Vite configuration. Install dependencies:
-
-```bash
-npm install
-```
-
-Create the appropriate local Vite environment file and set the backend URL, for example:
-
-```env
-VITE_API_URL=http://localhost:4000/api
-```
-
-Then run:
-
-```bash
-npm run dev
-```
-
-Use the local URL printed by Vite in the terminal. For the deployed frontend, `VITE_API_URL` should point to the Render API URL ending in `/api`.
-
-### 3. Database
-
-Use the SQL schema and seed files provided in the backend repository, if present, to create the required tables and development data. Run setup scripts only after checking their instructions and target database. Do not run destructive schema or seed operations against the production Neon database unless intended.
+For Vercel, Render, Neon, test keys, account provisioning and local development, follow the [setup guide](SETUP_GUIDE.md).
 
 ## 🔎 Health Check
 

@@ -18,19 +18,8 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   onReorder,
 }) => {
   const [activeTab, setActiveTab] = useState<'active' | 'past' | 'wallet' | 'addresses'>('past');
-  const [walletAmount, setWalletAmount] = useState(user.walletBalance);
-  const [addMoneyInput, setAddMoneyInput] = useState('250');
-
   const activeOrders = orders.filter((o) => o.status !== 'Delivered' && o.status !== 'Cancelled');
   const pastOrders = orders.filter((o) => o.status === 'Delivered' || o.status === 'Cancelled');
-
-  const handleAddWalletMoney = () => {
-    const val = parseFloat(addMoneyInput);
-    if (!isNaN(val) && val > 0) {
-      setWalletAmount((prev) => prev + val);
-      setAddMoneyInput('250');
-    }
-  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -58,7 +47,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
           </div>
           <div>
             <span className="text-[10px] uppercase font-bold text-zinc-300 tracking-wider">HungryWallet</span>
-            <p className="font-display font-bold text-xl text-white">₹{walletAmount.toFixed(2)}</p>
+            <p className="font-display font-bold text-xl text-white">₹{user.walletBalance.toFixed(2)}</p>
           </div>
         </div>
       </div>
@@ -68,7 +57,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         {[
           { id: 'past', label: `Past Orders (${pastOrders.length})`, icon: <PackageCheck className="w-4 h-4 text-[#FF6B00]" /> },
           { id: 'active', label: `Active Orders (${activeOrders.length})`, icon: <History className="w-4 h-4" /> },
-          { id: 'wallet', label: 'Wallet & Cashbacks', icon: <Wallet className="w-4 h-4" /> },
           { id: 'addresses', label: 'Saved Addresses', icon: <MapPin className="w-4 h-4" /> },
         ].map((tab) => (
           <button
@@ -223,36 +211,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       )}
 
       {/* Tab 2: Wallet */}
-      {activeTab === 'wallet' && (
-        <div className="p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-6 max-w-md">
-          <div>
-            <h4 className="font-display font-bold text-lg text-zinc-900 dark:text-zinc-100">Recharge HungryWallet</h4>
-            <p className="text-xs text-zinc-500">Get instant 1-click checkout with zero payment failures</p>
-          </div>
-
-          <div className="flex gap-2">
-            <input
-              type="number"
-              value={addMoneyInput}
-              onChange={(e) => setAddMoneyInput(e.target.value)}
-              className="flex-1 px-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold border-none focus:ring-2 focus:ring-[#FF6B00]"
-              placeholder="Enter amount (₹)"
-            />
-            <button
-              onClick={handleAddWalletMoney}
-              className="px-6 py-3 rounded-2xl bg-[#FF6B00] text-white font-bold text-xs hover:bg-[#e05e00]"
-            >
-              Add Money
-            </button>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
-            💡 Pro Tip: Recharge ₹500 or more and get 10% instant cashback added to your wallet!
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Saved Addresses */}
       {activeTab === 'addresses' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {user.addresses.map((addr) => (

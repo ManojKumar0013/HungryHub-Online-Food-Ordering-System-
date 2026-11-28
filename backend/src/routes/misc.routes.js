@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/auth.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { query } from '../db.js';
 import { mapCoupon, mapReview } from '../utils/mappers.js';
@@ -29,12 +30,12 @@ router.get('/reviews', async (req, res) => {
 });
 
 // POST /api/reviews
-router.post('/reviews', async (req, res) => {
+router.post('/reviews', authorize('Customer'), async (req, res) => {
   const r = req.body;
   const { rows } = await query(
     `INSERT INTO review (restaurant_id, food_item_id, user_name, user_avatar, rating, comment, likes)
      VALUES ($1,$2,$3,$4,$5,$6,0) RETURNING *`,
-    [r.restaurantId, r.foodItemId || null, r.userName, r.userAvatar || null, r.rating, r.comment]
+    [r.restaurantId, r.foodItemId || null, req.user.name, req.user.avatar_url, r.rating, r.comment]
   );
   res.status(201).json(mapReview(rows[0]));
 });

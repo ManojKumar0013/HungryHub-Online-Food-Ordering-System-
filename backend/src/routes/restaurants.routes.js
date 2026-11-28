@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/auth.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { query } from '../db.js';
 import { mapRestaurant } from '../utils/mappers.js';
@@ -18,7 +19,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/restaurants  (Admin: register a new restaurant)
-router.post('/', async (req, res) => {
+router.post('/', authorize('Admin'), async (req, res) => {
   const r = req.body;
   // The frontend's Restaurant type has no separate "city" field (just a full
   // address string), so we derive a reasonable default: text after the last

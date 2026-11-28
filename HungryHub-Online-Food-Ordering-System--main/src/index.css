@@ -92,3 +92,27 @@ h1, h2, h3, h4, h5, h6 {
   font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
+
+.hh-overlay { position:fixed; inset:0; z-index:60; background:#15120eb5; display:grid; place-items:center; padding:1rem; }
+.hh-sheet { position:relative; width:min(100%,27rem); max-height:90dvh; overflow:auto; padding:2rem; border-radius:1.5rem; background:white; color:#241e19; box-shadow:0 20px 70px #150e0940; }
+.dark .hh-sheet {background:#201e1c;color:#fff;}
+.hh-sheet h2 {font-size:1.65rem;font-weight:750;line-height:1.15;padding-right:1.4rem;}
+.hh-sheet p {margin:.75rem 0;line-height:1.55;font-size:.9rem;}
+.hh-sheet label {display:block;margin-top:.85rem;font-weight:650;font-size:.86rem;}
+.hh-sheet input,.hh-sheet select {display:block;width:100%;padding:.65rem .8rem;margin-top:.3rem;border:1px solid #a69d94;border-radius:.65rem;background:Canvas;color:CanvasText;}
+.hh-close {position:absolute;right:1rem;top:1rem;padding:.2rem;}
+.hh-primary,.hh-link {display:block;width:100%;padding:.8rem;font-weight:700;}
+.hh-primary {margin-top:1.25rem;background:#af4300;color:white;border-radius:.75rem;}
+.hh-link {margin-top:.25rem;text-decoration:underline;font-size:.85rem;}
+.hh-sheet button:disabled {opacity:.6;}
+.hh-sheet [role=alert] {color:#a52328;}
+.dark .hh-sheet [role=alert] {color:#ffaaaa;}
+.hh-road {height:4rem;position:relative;background:#25302c;overflow:hidden;border-radius:1rem;margin:1rem 0;color:white;}
+.hh-road svg {position:absolute;top:1rem;}
+.hh-truck {width:2.7rem;height:2.7rem;left:48%;animation:hh-drive 2s ease-in-out both;}
+.hh-parcel {left:32%;color:#ffb766;animation:hh-load 1.2s ease-in both;}
+.hh-tick {left:46%;color:#99efb4;animation:hh-confirm 2.3s ease both;width:2rem;height:2rem;}
+@keyframes hh-drive {0%{transform:translateX(240%)} 32%,57%{transform:translateX(0)} 100%{transform:translateX(550%)}}
+@keyframes hh-load {0%,65%{opacity:1;transform:translateX(0)} 100%{opacity:0;transform:translateX(260%)}}
+@keyframes hh-confirm {0%,78%{opacity:0} 100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.hh-road .hh-truck,.hh-road .hh-parcel{display:none}.hh-road .hh-tick{animation:none}}

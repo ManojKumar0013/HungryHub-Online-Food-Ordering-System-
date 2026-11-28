@@ -10,7 +10,7 @@ interface RestaurantDetailViewProps {
   onOpenFoodDetails: (food: FoodItem) => void;
   onBack: () => void;
   reviews: Review[];
-  onAddReview: (review: Review) => void;
+  onAddReview: (rating:number,comment:string) => Promise<boolean>;
   favorites: string[];
   onToggleFavoriteFood: (foodId: string) => void;
 }
@@ -44,21 +44,11 @@ export const RestaurantDetailView: React.FC<RestaurantDetailViewProps> = ({
 
   const categories = Array.from(new Set(filteredFoods.map((f) => f.category)));
 
-  const handlePostReview = (e: React.FormEvent) => {
+  const handlePostReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newComment.trim()) return;
 
-    const rev: Review = {
-      id: `rev-${Date.now()}`,
-      userName: 'Bondada Manoj Kumar',
-      userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-      rating: newRating,
-      date: 'Just now',
-      comment: newComment,
-      likes: 0,
-    };
-
-    onAddReview(rev);
+    if (!await onAddReview(newRating,newComment.trim())) return;
     setNewComment('');
   };
 
@@ -173,7 +163,7 @@ export const RestaurantDetailView: React.FC<RestaurantDetailViewProps> = ({
               type="text"
               value={menuSearch}
               onChange={(e) => setMenuSearch(e.target.value)}
-              placeholder="Search in L'Antica Pizzeria menu..."
+              placeholder={`Search the ${restaurant.name} menu`}
               className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white dark:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
             />
           </div>

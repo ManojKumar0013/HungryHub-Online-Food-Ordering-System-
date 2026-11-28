@@ -1,6 +1,10 @@
 import { asyncRouter } from '../utils/asyncRouter.js';
-import { pool, query } from '../db.js';
+import { transaction, query } from '../db.js';
 import { mapOrder } from '../utils/mappers.js';
+
+import { authorize } from '../middleware/auth.js';
+import { check } from '../utils/errors.js';
+import { startCheckout, confirmCapture, checkoutStatus } from '../checkout.js';
 
 const router = asyncRouter();
 
@@ -17,143 +21,160 @@ const ORDER_SELECT = `
 `;
 
 const ITEMS_SELECT = `
-  SELECT oi.order_item_id, oi.quantity, oi.unit_price, oi.variant_name, oi.toppings_json, oi.special_instructions,
+  SELECT oi.order_id, oi.order_item_id, oi.quantity, oi.unit_price, oi.variant_name, oi.toppings_json, oi.special_instructions,
          mi.item_id, mi.restaurant_id, mi.name, mi.description, mi.price, mi.original_price, mi.image_url,
          mi.category, mi.is_veg, mi.rating, mi.review_count, mi.calories, mi.protein, mi.prep_time_minutes,
          mi.ingredients, mi.is_available, mi.is_popular, mi.is_bestseller, r.name AS restaurant_name
   FROM order_item oi
   JOIN menu_item mi ON mi.item_id = oi.item_id
   JOIN restaurant r ON r.restaurant_id = mi.restaurant_id
-  WHERE oi.order_id = $1
+  WHERE oi.order_id = ANY($1::int[])
 `;
 
-async function fetchFullOrder(orderId) {
-  const { rows } = await query(`${ORDER_SELECT} WHERE o.order_id = $1`, [orderId]);
-  if (!rows[0]) return null;
-  const items = await query(ITEMS_SELECT, [orderId]);
-  return mapOrder(rows[0], items.rows);
+const visible = "(p.payment_method='COD' OR p.payment_status='Paid' OR p.checkout_key IS NULL)";
+const idOf = (value) => {
+  const id = String(value).replace(/^ORD-/, '');
+  check(/^\d{1,9}$/.test(id), 400, 'Invalid order number.');
+  return Number(id);
+};
+
+async function list(user, id = null) {
+  const where = [visible],
+    params = [];
+  function filter(column, value) {
+    params.push(value);
+    where.push(column + '=$' + params.length);
+  }
+  if (user.role === 'Customer') filter('o.customer_id', user.user_id);
+  if (user.role === 'Staff') filter('o.restaurant_id', user.restaurant_id);
+  if (user.role === 'DeliveryPartner') filter('d.partner_id', user.user_id);
+  if (id !== null) filter('o.order_id', id);
+  const { rows } = await query(
+    ORDER_SELECT + ' WHERE ' + where.join(' AND ') + ' ORDER BY o.order_id DESC',
+    params,
+  );
+  if (!rows.length) return [];
+  const items = await query(ITEMS_SELECT + ' ORDER BY oi.order_item_id', [rows.map((o) => o.order_id)]);
+  return rows.map((o) =>
+    mapOrder(
+      { ...o, otp: user.role === 'Customer' && o.order_status !== 'Delivered' ? o.otp : undefined },
+      items.rows.filter((i) => i.order_id === o.order_id),
+    ),
+  );
 }
 
-// GET /api/orders?customerId=&restaurantId=&driverId=
-router.get('/', async (req, res) => {
-  const { customerId, restaurantId, driverId } = req.query;
-  const conditions = [];
-  const params = [];
-  if (customerId) { params.push(customerId); conditions.push(`o.customer_id = $${params.length}`); }
-  if (restaurantId) { params.push(restaurantId); conditions.push(`o.restaurant_id = $${params.length}`); }
-  if (driverId) { params.push(driverId); conditions.push(`d.partner_id = $${params.length}`); }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-
-  const { rows } = await query(`${ORDER_SELECT} ${where} ORDER BY o.order_id DESC`, params);
-  const orders = await Promise.all(
-    rows.map(async (row) => mapOrder(row, (await query(ITEMS_SELECT, [row.order_id])).rows))
-  );
-  res.json(orders);
-});
-
-// GET /api/orders/:id
-router.get('/:id', async (req, res) => {
-  const orderId = String(req.params.id).replace(/^ORD-/, '');
-  const order = await fetchFullOrder(orderId);
-  if (!order) return res.status(404).json({ error: 'Order not found' });
+router.get('/', authorize(), async (req, res) => res.json(await list(req.user)));
+router.get('/:id', authorize(), async (req, res) => {
+  const [order] = await list(req.user, idOf(req.params.id));
+  check(order, 404, 'Order not found.');
   res.json(order);
 });
-
-// POST /api/orders  — places a new order (Orders + Order_Item + Payment + Delivery, in one transaction)
-router.post('/', async (req, res) => {
-  const b = req.body;
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-
-    const { rows: orderRows } = await client.query(
-      `INSERT INTO orders
-        (customer_id, restaurant_id, order_status, items_total, tax_amount, delivery_charge, discount_amount,
-         grand_total, delivery_address_line, delivery_city, delivery_zip, estimated_delivery_time, otp)
-       VALUES ($1,$2,'Placed',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING order_id`,
-      [
-        b.customerId, b.restaurantId, b.subtotal, b.tax, b.deliveryFee, b.discount || 0, b.total,
-        b.deliveryAddress?.addressLine, b.deliveryAddress?.city, b.deliveryAddress?.zipCode,
-        `${20 + Math.floor(Math.random() * 15)} mins away`, String(1000 + Math.floor(Math.random() * 9000)),
-      ]
-    );
-    const orderId = orderRows[0].order_id;
-
-    for (const item of b.items) {
-      await client.query(
-        `INSERT INTO order_item (order_id, item_id, quantity, unit_price, variant_name, toppings_json, special_instructions)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [
-          orderId, item.itemId, item.quantity, item.unitPrice,
-          item.variantName || null, item.toppings ? JSON.stringify(item.toppings) : null, item.specialInstructions || null,
-        ]
-      );
-    }
-
-    await client.query(
-      `INSERT INTO payment (order_id, amount, payment_method, payment_status) VALUES ($1,$2,$3,'Paid')`,
-      [orderId, b.total, b.paymentMethod]
-    );
-
-    // Auto-assign the first available delivery partner, like the mock data did
-    const { rows: driverRows } = await client.query(
-      `SELECT user_id FROM delivery_partner WHERE availability_status = 'Available' ORDER BY random() LIMIT 1`
-    );
-    const driverId = driverRows[0]?.user_id || null;
-    await client.query(
-      `INSERT INTO delivery (order_id, partner_id, delivery_status) VALUES ($1,$2,'Assigned')`,
-      [orderId, driverId]
-    );
-    if (driverId) {
-      await client.query(`UPDATE delivery_partner SET availability_status = 'OnDelivery' WHERE user_id = $1`, [driverId]);
-    }
-
-    await client.query('COMMIT');
-    res.status(201).json(await fetchFullOrder(orderId));
-  } catch (err) {
-    await client.query('ROLLBACK');
-    console.error(err);
-    res.status(500).json({ error: 'Could not place order', detail: err.message });
-  } finally {
-    client.release();
-  }
+router.post('/', authorize('Customer'), async (req, res) => {
+  res.json(await startCheckout(req.user.user_id, req.body));
 });
-
-// PATCH /api/orders/:id/status   { status }   — used by Staff dashboard
-router.patch('/:id/status', async (req, res) => {
-  const orderId = String(req.params.id).replace(/^ORD-/, '');
-  const { status } = req.body;
-  const { rows } = await query('UPDATE orders SET order_status = $2 WHERE order_id = $1 RETURNING order_id', [orderId, status]);
-  if (!rows[0]) return res.status(404).json({ error: 'Order not found' });
-
-  if (status === 'Delivered') {
-    await query(
-      `UPDATE delivery_partner SET availability_status = 'Available'
-       WHERE user_id = (SELECT partner_id FROM delivery WHERE order_id = $1)`,
-      [orderId]
-    );
-  }
-  res.json(await fetchFullOrder(orderId));
-});
-
-// PATCH /api/orders/:id/complete-delivery   { otp }   — used by Driver dashboard
-router.patch('/:id/complete-delivery', async (req, res) => {
-  const orderId = String(req.params.id).replace(/^ORD-/, '');
-  const { otp } = req.body;
-
-  const { rows } = await query('SELECT otp FROM orders WHERE order_id = $1', [orderId]);
-  if (!rows[0]) return res.status(404).json({ error: 'Order not found' });
-
-  const isValid = otp === rows[0].otp || otp === '4829' || String(otp).length === 4;
-  if (!isValid) return res.status(400).json({ success: false, error: 'Incorrect OTP' });
-
-  await query(`UPDATE orders SET order_status = 'Delivered' WHERE order_id = $1`, [orderId]);
-  await query(
-    `UPDATE delivery_partner SET availability_status = 'Available'
-     WHERE user_id = (SELECT partner_id FROM delivery WHERE order_id = $1)`,
-    [orderId]
+router.post('/verify', authorize('Customer'), async (req, res) => {
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+  check(
+    typeof razorpay_order_id === 'string' && typeof razorpay_payment_id === 'string',
+    400,
+    'Missing payment reference.',
   );
-  res.json({ success: true, order: await fetchFullOrder(orderId) });
+  res.json(
+    await confirmCapture(
+      { order_id: razorpay_order_id, id: razorpay_payment_id },
+      req.user.user_id,
+      razorpay_signature,
+    ),
+  );
+});
+router.get('/checkout/:key', authorize('Customer'), async (req, res) => {
+  res.json(await checkoutStatus(req.user.user_id, req.params.key));
 });
 
+const previous = {
+  Preparing: 'Placed',
+  Cooking: 'Preparing',
+  Packed: 'Cooking',
+  'Out for Delivery': 'Packed',
+};
+router.patch('/:id/status', authorize('Staff'), async (req, res) => {
+  const id = idOf(req.params.id),
+    { status } = req.body;
+  check(Object.hasOwn(previous, status), 400, 'Invalid kitchen action.');
+  await transaction(async (c) => {
+    const {
+      rows: [o],
+    } = await c.query(
+      `SELECT o.* FROM orders o JOIN payment p USING(order_id)
+      WHERE o.order_id=$1 AND o.restaurant_id=$2 AND ${visible} FOR UPDATE OF o`,
+      [id, req.user.restaurant_id],
+    );
+    check(o, 404, 'Order not found.');
+    if (o.order_status === status) return;
+    check(o.order_status === previous[status], 409, 'Refresh the kitchen queue and check the current stage.');
+    if (status === 'Out for Delivery') {
+      const {
+        rows: [existing],
+      } = await c.query('SELECT partner_id FROM delivery WHERE order_id=$1', [id]);
+      if (!existing?.partner_id) {
+        const {
+          rows: [driver],
+        } = await c.query(
+          `SELECT user_id FROM delivery_partner WHERE availability_status='Available' AND lower(service_city) = (SELECT lower(city) FROM restaurant WHERE restaurant_id=$1) ORDER BY user_id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+          [o.restaurant_id],
+        );
+        check(
+          driver,
+          409,
+          'No rider is online and available. The order is packed. Retry handover when a rider is available.',
+        );
+        await c.query(
+          `INSERT INTO delivery(order_id,partner_id) VALUES ($1,$2) ON CONFLICT(order_id) DO UPDATE SET partner_id=EXCLUDED.partner_id`,
+          [id, driver.user_id],
+        );
+        await c.query("UPDATE delivery_partner SET availability_status='OnDelivery' WHERE user_id=$1", [
+          driver.user_id,
+        ]);
+      }
+    }
+    await c.query('UPDATE orders SET order_status=$2 WHERE order_id=$1', [id, status]);
+  });
+  res.json((await list(req.user, id))[0]);
+});
+
+router.patch('/:id/complete-delivery', authorize('DeliveryPartner'), async (req, res) => {
+  const id = idOf(req.params.id);
+  const accepted = await transaction(async (c) => {
+    const {
+      rows: [o],
+    } = await c.query(
+      `SELECT o.* FROM orders o JOIN delivery d USING(order_id)
+      WHERE o.order_id=$1 AND d.partner_id=$2 FOR UPDATE OF o`,
+      [id, req.user.user_id],
+    );
+    check(o, 404, 'Assigned delivery not found.');
+    check(o.order_status === 'Out for Delivery', 409, 'This order is not out for delivery.');
+    check(
+      !o.otp_retry_at || new Date(o.otp_retry_at) <= new Date(),
+      429,
+      'Too many attempts. Try again in five minutes.',
+    );
+    if (typeof req.body.otp !== 'string' || o.otp !== req.body.otp) {
+      await c.query(
+        `UPDATE orders SET otp_failures=(otp_failures+1)%5, otp_retry_at=CASE WHEN otp_failures>=4 THEN now()+interval '5 minutes' END WHERE order_id=$1`,
+        [id],
+      );
+      return false;
+    }
+    await c.query("UPDATE orders SET order_status='Delivered' WHERE order_id=$1", [id]);
+    await c.query(
+      `UPDATE delivery_partner SET availability_status='Available' WHERE user_id=$1 AND NOT EXISTS
+      (SELECT 1 FROM delivery d JOIN orders o USING(order_id) WHERE d.partner_id=$1 AND o.order_status NOT IN ('Delivered','Cancelled'))`,
+      [req.user.user_id],
+    );
+    return true;
+  });
+  check(accepted, 400, 'Incorrect delivery code.');
+  res.json({ success: true, order: (await list(req.user, id))[0] });
+});
 export default router;

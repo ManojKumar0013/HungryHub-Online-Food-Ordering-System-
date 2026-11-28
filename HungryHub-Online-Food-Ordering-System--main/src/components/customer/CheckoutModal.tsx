@@ -1,266 +1,267 @@
-import React, { useState } from 'react';
-import { CartItem, Address, Order, Coupon } from '../../types';
-import { X, MapPin, CreditCard, Smartphone, Wallet, Banknote, ShieldCheck, CheckCircle, ArrowRight } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import React, { useRef, useState } from 'react';
+import { X, Truck, Check, Package } from 'lucide-react';
+import { CartItem, Coupon, Order, Restaurant, UserProfile } from '../../types';
+import * as api from '../../api';
+import { openPayment } from '../../razorpay';
 
-interface CheckoutModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+type Props = {
+  restaurant?: Restaurant;
   cartItems: CartItem[];
-  addresses: Address[];
+  user: UserProfile;
   appliedCoupon: Coupon | null;
-  onPlaceOrder: (order: Order) => void;
-  selectedLocation?: string;
-}
-
-export const CheckoutModal: React.FC<CheckoutModalProps> = ({
-  isOpen,
-  onClose,
+  onClose: () => void;
+  onPlaced: (order: Order) => void;
+  onTrack: (order: Order) => void;
+};
+export function CheckoutModal({
+  restaurant,
   cartItems,
-  addresses,
+  user,
   appliedCoupon,
-  onPlaceOrder,
-  selectedLocation = 'Hitech City, Hyderabad',
-}) => {
-  if (!isOpen || cartItems.length === 0) return null;
-
-  const [selectedAddress, setSelectedAddress] = useState<Address>(addresses[0] || {
-    id: 'addr-default',
-    title: 'Home',
-    addressLine: `Flat 402, Cyber Towers Lane, ${selectedLocation}`,
-    city: selectedLocation.split(',')[1]?.trim() || 'Hyderabad',
-    zipCode: '500081',
+  onClose,
+  onPlaced,
+  onTrack,
+}: Props) {
+  const saved = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+  const [address, setAddress] = useState({
+    addressLine: saved?.addressLine || '',
+    city: restaurant?.city || saved?.city || '',
+    zipCode: saved?.zipCode || '',
   });
-
-  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Card' | 'Wallet' | 'COD'>('UPI');
-  const [upiProvider, setUpiProvider] = useState<'gpay' | 'phonepe' | 'paytm'>('gpay');
-  const [cardDetails, setCardDetails] = useState({ number: '4532 •••• •••• 8821', name: 'Bondada Manoj Kumar', expiry: '08/28' });
-  const [isPlacing, setIsPlacing] = useState(false);
-
-  const subtotal = cartItems.reduce((sum, item) => sum + item.itemTotal, 0);
-  const tax = subtotal * 0.09;
-  const deliveryFee = subtotal > 350 ? 0 : 30;
-  let discount = 0;
-  if (appliedCoupon && subtotal >= appliedCoupon.minOrder) {
-    discount = Math.min((subtotal * appliedCoupon.discountPercent) / 100, appliedCoupon.maxDiscount);
+  const [method, setMethod] = useState<'COD' | 'Razorpay'>('Razorpay');
+  const [receipt, setReceipt] = useState<Order | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const lock = useRef(false);
+  const storage = 'hungryhub:checkout:' + user.id;
+  const [pending, setPending] = useState<api.CheckoutInput | null>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(storage) || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const subtotal = cartItems.reduce((sum, line) => sum + Math.round(line.itemTotal * 100), 0);
+  const discount =
+    appliedCoupon && subtotal >= Math.round(appliedCoupon.minOrder * 100)
+      ? Math.min(
+          Math.round((subtotal * appliedCoupon.discountPercent) / 100),
+          Math.round(appliedCoupon.maxDiscount * 100),
+        )
+      : 0;
+  const total =
+    subtotal +
+    Math.round(subtotal * 0.09) +
+    (restaurant?.isFreeDelivery || subtotal > 35000 ? 0 : 3000) -
+    discount;
+  const displayAmount = ((pending?.expectedAmount ?? total) / 100).toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+  });
+  async function finish(id: string) {
+    const order = await api.getOrder(id);
+    sessionStorage.removeItem(storage);
+    setReceipt(order);
+    setPending(null);
+    onPlaced(order);
   }
-  const grandTotal = Math.max(0, subtotal + tax + deliveryFee - discount);
-
-  const handleCompleteOrder = () => {
-    setIsPlacing(true);
-
-    // Trigger Confetti Celebration!
-    confetti({
-      particleCount: 100,
-      spread: 70,
-      origin: { y: 0.6 },
-    });
-
-    setTimeout(() => {
-      const newOrder: Order = {
-        id: `ORD-${Math.floor(10000 + Math.random() * 90000)}`,
-        customerId: 'cust-101',
-        customerName: 'Bondada Manoj Kumar',
-        customerPhone: '+1 (555) 901-2345',
-        restaurantId: cartItems[0]?.food.restaurantId || 'rest-1',
-        restaurantName: cartItems[0]?.food.restaurantName || "L'Antica Pizzeria",
-        items: cartItems,
-        subtotal,
-        tax,
-        deliveryFee,
-        discount,
-        total: grandTotal,
-        status: 'Placed',
-        paymentMethod,
-        paymentStatus: 'Paid',
-        deliveryAddress: selectedAddress,
-        driverId: 'drv-1',
-        driverName: 'Kommineni Yashwanth',
-        driverPhone: '+1 (555) 888-4321',
-        driverAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-        estimatedDeliveryTime: '25 mins away',
-        otp: `${Math.floor(1000 + Math.random() * 9000)}`,
-        createdAt: 'Just now',
+  async function submit(statusOnly = false) {
+    if (lock.current) return;
+    lock.current = true;
+    setError('');
+    setBusy(statusOnly ? 'Checking payment…' : 'Preparing checkout…');
+    try {
+      if (statusOnly && pending) {
+        const result = await api.checkoutStatus(pending.key);
+        if (result.confirmed) await finish(result.orderId);
+        else setError('Payment is awaiting confirmation. If you completed payment, check again shortly.');
+        return;
+      }
+      const input: api.CheckoutInput = pending || {
+        key: crypto.randomUUID(),
+        address,
+        method,
+        coupon: appliedCoupon?.code,
+        expectedAmount: total,
+        items: cartItems.map((i) => ({
+          itemId: i.food.id,
+          quantity: i.quantity,
+          variantId: i.selectedVariant?.id,
+          toppingIds: (i.selectedToppings || []).map((t) => t.id),
+          notes: i.specialInstructions,
+        })),
       };
-
-      onPlaceOrder(newOrder);
-      setIsPlacing(false);
-      onClose();
-    }, 1200);
-  };
-
+      sessionStorage.setItem(storage, JSON.stringify(input));
+      setPending(input);
+      if (pending) {
+        try {
+          const status = await api.checkoutStatus(input.key);
+          if (status.confirmed) {
+            await finish(status.orderId);
+            return;
+          }
+        } catch (e) {
+          if (!(e instanceof Error && e.message === 'Checkout not found.')) throw e;
+        }
+      }
+      const session = await api.checkout(input);
+      if (!session.confirmed) {
+        setBusy('Waiting for Razorpay…');
+        const proof = await openPayment(session, user);
+        setBusy('Confirming payment…');
+        await api.verifyPayment(proof);
+      }
+      await finish(session.orderId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Checkout could not finish.');
+    } finally {
+      lock.current = false;
+      setBusy('');
+    }
+  }
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden my-6">
-        {/* Header */}
-        <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-          <div>
-            <h3 className="font-display font-bold text-xl text-zinc-900 dark:text-zinc-100">
-              Checkout & Payment
-            </h3>
-            <p className="text-xs text-zinc-500">Secure 256-Bit Encrypted Order Placement</p>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-          {/* Step 1: Address Selection */}
-          <div>
-            <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#FF6B00]" />
-              <span>1. Select Delivery Address</span>
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {addresses.map((addr) => {
-                const isSelected = selectedAddress.id === addr.id;
-                return (
-                  <button
-                    key={addr.id}
-                    type="button"
-                    onClick={() => setSelectedAddress(addr)}
-                    className={`p-4 rounded-2xl text-left border transition-all ${
-                      isSelected
-                        ? 'border-[#FF6B00] bg-[#FF6B00]/10 text-zinc-900 dark:text-zinc-100 font-semibold'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-sm">{addr.title}</span>
-                      {isSelected && <CheckCircle className="w-4 h-4 text-[#FF6B00]" />}
-                    </div>
-                    <p className="text-xs">{addr.addressLine}</p>
-                    <p className="text-[11px] text-zinc-400 mt-1">{addr.city}, {addr.zipCode}</p>
-                  </button>
-                );
-              })}
+    <div className="hh-overlay">
+      <section role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="hh-sheet">
+        <button className="hh-close" aria-label="Close checkout" disabled={!!busy} onClick={onClose}>
+          <X />
+        </button>
+        {receipt ? (
+          <div role="status">
+            <div className="hh-road" aria-hidden="true">
+              <Package className="hh-parcel" />
+              <Truck className="hh-truck" />
+              <Check className="hh-tick" />
             </div>
+            <h2 id="checkout-title">Order placed</h2>
+            <p>
+              {receipt.id} · {receipt.restaurantName}
+            </p>
+            <p>
+              {receipt.paymentMethod === 'COD' ? 'Pay on delivery' : 'Test payment confirmed'} · ₹
+              {receipt.total.toFixed(2)}
+            </p>
+            <button className="hh-primary" onClick={() => onTrack(receipt)}>
+              Track order
+            </button>
           </div>
-
-          {/* Step 2: Payment Options */}
-          <div>
-            <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              <span>2. Choose Payment Method</span>
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
-              {[
-                { type: 'UPI', label: 'UPI / QR', icon: <Smartphone className="w-4 h-4" /> },
-                { type: 'Card', label: 'Cards', icon: <CreditCard className="w-4 h-4" /> },
-                { type: 'Wallet', label: 'Wallet', icon: <Wallet className="w-4 h-4" /> },
-                { type: 'COD', label: 'Cash on Del.', icon: <Banknote className="w-4 h-4" /> },
-              ].map((p) => {
-                const isSelected = paymentMethod === p.type;
-                return (
-                  <button
-                    key={p.type}
-                    type="button"
-                    onClick={() => setPaymentMethod(p.type as any)}
-                    className={`p-3 rounded-2xl flex flex-col items-center justify-center gap-1.5 border text-xs font-bold transition-all ${
-                      isSelected
-                        ? 'border-[#FF6B00] bg-[#FF6B00] text-white shadow-md'
-                        : 'border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                    }`}
-                  >
-                    {p.icon}
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Sub-options based on method */}
-            {paymentMethod === 'UPI' && (
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 flex items-center justify-around">
-                {[
-                  { id: 'gpay', label: 'Google Pay', color: 'text-blue-500' },
-                  { id: 'phonepe', label: 'PhonePe', color: 'text-purple-500' },
-                  { id: 'paytm', label: 'Paytm UPI', color: 'text-cyan-500' },
-                ].map((u) => (
-                  <button
-                    key={u.id}
-                    onClick={() => setUpiProvider(u.id as any)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
-                      upiProvider === u.id
-                        ? 'bg-white dark:bg-zinc-900 border-[#FF6B00] text-[#FF6B00] shadow-sm'
-                        : 'border-transparent text-zinc-500 hover:text-zinc-900'
-                    }`}
-                  >
-                    {u.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {paymentMethod === 'Card' && (
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 space-y-2 text-xs">
-                <input
-                  type="text"
-                  value={cardDetails.number}
-                  onChange={(e) => setCardDetails({ ...cardDetails, number: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 font-mono"
-                  placeholder="Card Number"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={cardDetails.name}
-                    onChange={(e) => setCardDetails({ ...cardDetails, name: e.target.value })}
-                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
-                    placeholder="Name on Card"
-                  />
-                  <input
-                    type="text"
-                    value={cardDetails.expiry}
-                    onChange={(e) => setCardDetails({ ...cardDetails, expiry: e.target.value })}
-                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
-                    placeholder="MM/YY"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Step 3: Final Order Summary Breakdown */}
-          <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-700/60 space-y-2 text-xs">
-            <h5 className="font-bold text-zinc-800 dark:text-zinc-200 mb-2">Order Items Summary</h5>
-            {cartItems.map((ci) => (
-              <div key={ci.id} className="flex justify-between text-zinc-600 dark:text-zinc-400">
-                <span>{ci.quantity}x {ci.food.name}</span>
-                <span className="font-medium">₹{ci.itemTotal.toFixed(2)}</span>
-              </div>
-            ))}
-            <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700 flex justify-between font-bold text-sm text-zinc-900 dark:text-zinc-100">
-              <span>Total Payable</span>
-              <span className="text-[#FF6B00]">₹{grandTotal.toFixed(2)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-6 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase">Amount to pay</p>
-            <p className="font-display font-bold text-xl text-[#FF6B00]">₹{grandTotal.toFixed(2)}</p>
-          </div>
-
-          <button
-            onClick={handleCompleteOrder}
-            disabled={isPlacing}
-            className="px-8 py-3.5 rounded-2xl bg-[#FF6B00] hover:bg-[#e05e00] text-white font-bold text-sm shadow-xl shadow-[#FF6B00]/30 transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50"
-          >
-            {isPlacing ? (
-              <span>Authorizing Payment...</span>
-            ) : (
+        ) : (
+          <>
+            <h2 id="checkout-title">{pending ? 'Resume checkout' : 'Delivery & payment'}</h2>
+            {pending ? (
               <>
-                <span>Place Order</span>
-                <ArrowRight className="w-4 h-4" />
+                <p>
+                  {pending.address.addressLine}, {pending.address.city} {pending.address.zipCode}
+                </p>
+                <p>
+                  {pending.method === 'COD' ? 'Cash on delivery' : 'Razorpay test checkout'} · {displayAmount}
+                </p>
               </>
+            ) : (
+              <form
+                id="hh-checkout"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submit();
+                }}
+              >
+                <label>
+                  Delivery address
+                  <input
+                    autoComplete="street-address"
+                    required
+                    minLength={5}
+                    maxLength={150}
+                    value={address.addressLine}
+                    onChange={(e) => setAddress({ ...address, addressLine: e.target.value })}
+                  />
+                </label>
+                <label>
+                  City
+                  <input
+                    autoComplete="address-level2"
+                    required
+                    maxLength={50}
+                    value={address.city}
+                    onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                  />
+                </label>
+                <label>
+                  PIN code
+                  <input
+                    autoComplete="postal-code"
+                    inputMode="numeric"
+                    required
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={address.zipCode}
+                    onChange={(e) => setAddress({ ...address, zipCode: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Payment method
+                  <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
+                    <option value="Razorpay">Razorpay · Test mode</option>
+                    <option value="COD">Cash on delivery</option>
+                  </select>
+                </label>
+                {method === 'Razorpay' && (
+                  <p>Use test payment details in Razorpay Checkout. No money moves.</p>
+                )}
+              </form>
             )}
-          </button>
-        </div>
-      </div>
+            {error && <p role="alert">{error}</p>}
+            {pending ? (
+              <>
+                <button className="hh-primary" disabled={!!busy} onClick={() => submit()}>
+                  {busy || 'Continue checkout'}
+                </button>
+                <button className="hh-link" disabled={!!busy} onClick={() => submit(true)}>
+                  Check order status
+                </button>
+                <button
+                  className="hh-link"
+                  disabled={!!busy}
+                  onClick={async () => {
+                    if (lock.current) return;
+                    lock.current = true;
+                    setBusy('Checking checkout…');
+                    try {
+                      let status;
+                      try {
+                        status = await api.checkoutStatus(pending.key);
+                      } catch (e) {
+                        if (!(e instanceof Error && e.message === 'Checkout not found.')) throw e;
+                      }
+                      if (status?.confirmed) await finish(status.orderId);
+                      else if (
+                        window.confirm(
+                          'Start a different checkout? If you already submitted payment, keep this reference and check its status.',
+                        )
+                      ) {
+                        sessionStorage.removeItem(storage);
+                        setPending(null);
+                        setError('');
+                        if (!cartItems.length) onClose();
+                      }
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Try again.');
+                    } finally {
+                      lock.current = false;
+                      setBusy('');
+                    }
+                  }}
+                >
+                  Change checkout details
+                </button>
+              </>
+            ) : (
+              <button className="hh-primary" form="hh-checkout" disabled={!!busy || !cartItems.length}>
+                {busy || (method === 'COD' ? 'Place cash order · ' : 'Pay in test mode · ') + displayAmount}
+              </button>
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
-};
+}

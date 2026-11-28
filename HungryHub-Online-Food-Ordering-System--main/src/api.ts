@@ -6,7 +6,7 @@ import {
   Restaurant, FoodItem, Order, UserProfile, Address, Coupon, Review, CartItem, UserRole,
 } from './types';
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+const BASE_URL = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:4000/api' : '/api')).replace(/\/$/, '');
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('hungryhub_token');
@@ -19,6 +19,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
   });
   if (!res.ok) {
+    if (res.status === 401 && token && !path.startsWith('/auth/login') && token === localStorage.getItem('hungryhub_token')) {
+      localStorage.removeItem('hungryhub_token');
+      window.dispatchEvent(new Event('hungryhub:logout'));
+    }
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `Request to ${path} failed with ${res.status}`);
   }
@@ -86,28 +90,25 @@ export const getOrders = (params: { customerId?: string; restaurantId?: string; 
   return request<Order[]>(`/orders${qs ? `?${qs}` : ''}`);
 };
 
-export interface PlaceOrderInput {
-  customerId: string;
-  restaurantId: string;
-  items: {
-    itemId: string;
-    quantity: number;
-    unitPrice: number;
-    variantName?: string;
-    toppings?: { id: string; name: string; price: number }[];
-    specialInstructions?: string;
-  }[];
-  subtotal: number;
-  tax: number;
-  deliveryFee: number;
-  discount: number;
-  total: number;
-  paymentMethod: 'UPI' | 'Card' | 'Wallet' | 'COD';
-  deliveryAddress: Address;
+export const getProfile = () => request<UserProfile>('/auth/me');
+export const getOrder = (id: string) => request<Order>(`/orders/${id}`);
+export interface CheckoutInput {
+  key: string;
+  items: {itemId:string; quantity:number; variantId?:string; toppingIds:string[]; notes?:string}[];
+  method: 'COD' | 'Razorpay';
+  address: Pick<Address, 'addressLine' | 'city' | 'zipCode'>;
+  coupon?: string;
+  expectedAmount: number;
 }
-
-export const placeOrder = (order: PlaceOrderInput) =>
-  request<Order>('/orders', { method: 'POST', body: JSON.stringify(order) });
+export interface Session {
+  orderId:string; confirmed:boolean; amount:number; currency:string; gatewayOrder:string; keyId:string;
+}
+export interface PaymentProof {
+  razorpay_order_id:string; razorpay_payment_id:string; razorpay_signature:string;
+}
+export const checkout = (input:CheckoutInput) => request<Session>('/orders', {method:'POST',body:JSON.stringify(input)});
+export const verifyPayment = (proof:PaymentProof) => request<Session>('/orders/verify',{method:'POST',body:JSON.stringify(proof)});
+export const checkoutStatus = (key:string) => request<Pick<Session,'orderId'|'confirmed'>>('/orders/checkout/' + key);
 
 export const updateOrderStatus = (orderId: string, status: string) =>
   request<Order>(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
@@ -117,18 +118,6 @@ export const completeDeliveryWithOtp = (orderId: string, otp: string) =>
     method: 'PATCH',
     body: JSON.stringify({ otp }),
   });
-
-// Helper: turn the frontend's local CartItem[] into the shape placeOrder expects.
-export function cartItemsToOrderItems(cartItems: CartItem[]): PlaceOrderInput['items'] {
-  return cartItems.map((ci) => ({
-    itemId: ci.food.id,
-    quantity: ci.quantity,
-    unitPrice: ci.itemTotal / ci.quantity,
-    variantName: ci.selectedVariant?.name,
-    toppings: ci.selectedToppings,
-    specialInstructions: ci.specialInstructions,
-  }));
-}
 
 // ---------- Users / Admin ----------
 export interface AppUserRecord {
@@ -155,10 +144,10 @@ export const getAllUsers = (role?: string) =>
 export const deleteUser = (id: string) =>
   request<void>(`/users/${id}`, { method: 'DELETE' });
 
-export const updateDriverStatus = (driverId: string, status: 'Available' | 'Unavailable' | 'OnDelivery') =>
+export const updateDriverStatus = (driverId: string, status: 'Available' | 'Unavailable', city?:string) =>
   request<{ success: boolean }>(`/users/drivers/${driverId}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status,city }),
   });
 
 export const getCustomers = () => request<UserProfile[]>('/users/customers');
