@@ -1,135 +1,51 @@
-# 🍔 HungryHub — Online Food Ordering System
+# HungryHub
 
-HungryHub is a full-stack food ordering application built as a Database Management Systems (DBMS) project. It connects customers, restaurants, restaurant staff, delivery partners, and administrators.
+A food-ordering system built for a Database Management Systems course. Customers choose dishes, restaurant staff process orders, delivery partners fulfil them, and administrators oversee the service. The React client calls an Express API backed by PostgreSQL.
 
-## 🚀 Live Deployment
+![Order architecture showing the React client, Express API, database and fulfilment views](docs/images/guide.png)
 
-- **Frontend (Vercel):** https://hungry-hub-online-food-ordering-sys.vercel.app/
-- **Backend API (Render):** https://hungryhub-online-food-ordering-system.onrender.com
-- **Backend health check:** https://hungryhub-online-food-ordering-system.onrender.com/api/health
-- **Database (Neon):** Hosted PostgreSQL database used by the backend.
+[Open HungryHub](https://hungry-hub-online-food-ordering-sys.vercel.app/) · [Backend health endpoint](https://hungryhub-online-food-ordering-system.onrender.com/api/health)
 
-## 🏗️ Architecture
+## Run a local demo
 
-```mermaid
-flowchart TD
-    A[User's Browser] --> B[React + TypeScript Frontend\nHosted on Vercel]
-    B -->|HTTP API requests / JSON| C[Node.js + Express Backend\nHosted on Render]
-    C -->|SQL over PostgreSQL connection| D[(PostgreSQL Database\nHosted on Neon)]
-    D --> C
-    C --> B
-    B --> A
-```
+Use Node.js with npm and a local PostgreSQL instance. Choose a **disposable development database**. The setup script rebuilds the target database’s `public` schema and loads the seed dataset.
 
-### How the services work together
+**1. Start the API** from the repository root:
 
-1. The **frontend** displays the website and sends API requests to the backend.
-2. The **backend** validates requests, applies application logic, and runs SQL queries using the PostgreSQL `pg` driver.
-3. **Neon PostgreSQL** stores persistent application data in the cloud.
-4. The backend returns the results to the frontend, which updates the interface.
-
-The browser does **not** connect directly to the database. The database connection string and other secrets belong in the Render environment variables, not in frontend code or GitHub. The frontend uses `VITE_API_URL` to identify the backend API.
-
-## 🗄️ DBMS Design
-
-HungryHub uses **PostgreSQL**, a relational database management system (RDBMS). Data is organised into related tables instead of one large table.
-
-Core database concepts used in the design:
-
-- **Primary keys (PK):** Uniquely identify records, such as a user, restaurant, menu item, or order.
-- **Foreign keys (FK):** Connect related records and help maintain referential integrity.
-- **Constraints:** Rules such as `NOT NULL`, `UNIQUE`, and `CHECK` help prevent invalid data.
-- **Normalization:** Separating users, restaurants, menu items, orders, payments, and deliveries reduces repeated data and update anomalies.
-- **ER modelling and cardinality:** Describe entities and relationships before translating them into relational tables.
-
-Typical relationships include:
-
-- One restaurant can have many menu items.
-- One customer can place many orders.
-- One order can contain multiple order items.
-- Order items reference menu items and preserve the unit price recorded at purchase time.
-- Orders are associated with payment and delivery information.
-- A delivery partner can be assigned multiple deliveries over time.
-
-> The exact table names, constraints, and relationships enforced in the deployed database are determined by the SQL schema used to initialise it. Consult the project's database schema and DBMS design document for the complete ER diagram and relational schema.
-
-## 🧰 Technology Stack
-
-| Layer | Technology | Hosting |
-|---|---|---|
-| Frontend | React, TypeScript, Vite | Vercel |
-| Backend | Node.js, Express | Render |
-| Database | PostgreSQL | Neon |
-| Database driver | `pg` (node-postgres) | Backend service |
-
-## 💻 Local Development
-
-### 1. Backend
-
-```bash
+```sh
 cd backend
-npm install
+npm ci
+cp .env.example .env
 ```
 
-Create a local `backend/.env` file using the variable names required by the backend's `.env.example`. For a local database, configure the PostgreSQL connection settings. For the hosted database, configure `DATABASE_URL` securely. Never commit `.env` files or database credentials.
+Set the local `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` in that file. Then run:
 
-Start the backend using the script defined in `backend/package.json`, commonly:
-
-```bash
-npm start
-```
-
-Check the local health endpoint at `http://localhost:4000/api/health` if the backend is configured to use port `4000`.
-
-### 2. Frontend
-
-Open a second terminal and navigate to the frontend directory that contains its `package.json` and Vite configuration. Install dependencies:
-
-```bash
-npm install
-```
-
-Create the appropriate local Vite environment file and set the backend URL, for example:
-
-```env
-VITE_API_URL=http://localhost:4000/api
-```
-
-Then run:
-
-```bash
+```sh
+npm run db:setup
 npm run dev
 ```
 
-Use the local URL printed by Vite in the terminal. For the deployed frontend, `VITE_API_URL` should point to the Render API URL ending in `/api`.
+Check `http://localhost:4000/api/health`. A successful response contains `"status": "ok"`.
 
-### 3. Database
+**2. Start the web app** in a second terminal from the repository root:
 
-Use the SQL schema and seed files provided in the backend repository, if present, to create the required tables and development data. Run setup scripts only after checking their instructions and target database. Do not run destructive schema or seed operations against the production Neon database unless intended.
-
-## 🔎 Health Check
-
-Open the following endpoint to confirm that the Render API process responds:
-
-https://hungryhub-online-food-ordering-system.onrender.com/api/health
-
-A successful response is expected to look like:
-
-```json
-{"status":"ok"}
+```sh
+cd HungryHub-Online-Food-Ordering-System--main
+npm ci
+npm run dev
 ```
 
-This endpoint confirms API health; it does not by itself verify every database table or application feature.
+Open `http://localhost:3000`. The Vite client defaults to `http://localhost:4000/api`. For another backend, set `VITE_API_URL` to its base URL including `/api`. Use the seeded demo roles to follow an order from customer checkout through fulfilment.
 
-## 🔐 Security Notes
+## Follow the data
 
-- Keep `DATABASE_URL`, JWT secrets, and other private credentials in server-side environment variables.
-- Do not put database credentials or private API keys in variables exposed to frontend JavaScript.
-- Keep `.env` files out of version control.
-- Use test accounts and test orders when demonstrating the live application.
+| Layer | Source | What to look for |
+| --- | --- | --- |
+| Web app | [Runnable Vite project](HungryHub-Online-Food-Ordering-System--main/) | Customer, staff, driver and admin views |
+| API | [Express routes](backend/src/routes/) | Login, restaurants, food items and order operations |
+| Storage | [SQL schema](backend/database/schema.sql) | Keys, relationships, checks and order status logic |
+| Demo records | [Seed SQL](backend/database/seed.sql) | Sample users, restaurants, menu items and orders |
 
-## 🎓 Project Focus
+One restaurant has many menu items. Each order contains line items that preserve the purchase-time price. Payments and deliveries are related to orders. The cart stays in the frontend until checkout. In the hosted arrangement, Vercel serves the UI, Render serves the API and Neon hosts PostgreSQL.
 
-**Course:** Database Management Systems (DBMS)  
-**Project:** HungryHub — Online Food Ordering System  
-**Focus areas:** Relational modelling, ER diagrams, primary and foreign keys, cardinality, integrity constraints, normalization, SQL queries, and application-to-database connectivity.
+[Course design document](HungryHub-Online-Food-Ordering-System--main/src/UI_Design_Document.cc.pdf) · [Database setup notes](SETUP_GUIDE.md)
