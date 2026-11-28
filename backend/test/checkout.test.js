@@ -1,0 +1,280 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID, createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+import bcrypt from 'bcryptjs';
+
+// Use an isolated schema on a disposable test database. All HTTP traffic to
+// Razorpay goes through this fixture; other fetch calls exercise the Express API.
+test('HungryHub account, payment and delivery lifecycle', async (t) => {
+  assert.ok(process.env.TEST_DATABASE_URL, 'Set TEST_DATABASE_URL to a disposable PostgreSQL database.');
+  const schema = 'hh_test_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await admin.connect();
+  await admin.query('CREATE SCHEMA ' + schema);
+  t.after(async () => {
+    await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+    await admin.end();
+  });
+  const url = new URL(process.env.TEST_DATABASE_URL);
+  url.searchParams.set('options', '-c search_path=' + schema);
+  Object.assign(process.env, {
+    DATABASE_URL: url.toString(),
+    JWT_SECRET: 'integration-test-only-secret-material-42',
+    RAZORPAY_KEY_ID: 'rzp_test_fixture',
+    RAZORPAY_KEY_SECRET: 'integration-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'event-secret',
+  });
+  const { pool } = await import('../src/db.js');
+  t.after(() => pool.end());
+  for (const name of [
+    'schema.sql',
+    'seed.sql',
+    'migrations/001_checkout.sql',
+    'migrations/001_checkout.sql',
+  ]) {
+    await pool.query(await readFile(new URL('../database/' + name, import.meta.url), 'utf8'));
+  }
+  const { app } = await import('../src/server.js');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port + '/api';
+  const http = globalThis.fetch,
+    payments = new Map(),
+    gatewayOrders = [];
+  t.mock.method(globalThis, 'fetch', async (path, init) => {
+    if (!String(path).startsWith('https://api.razorpay.com/v1/')) return http(path, init);
+    if (path.endsWith('/orders') && init.method === 'POST') {
+      const o = { ...JSON.parse(init.body), id: 'order_' + randomUUID() };
+      gatewayOrders.push(o);
+      return Response.json(o);
+    }
+    if (path.endsWith('/payments'))
+      return Response.json({ items: [...payments.values()].filter((p) => path.includes(p.order_id)) });
+    return Response.json(payments.get(path.split('/').pop()));
+  });
+  async function call(path, token, method = 'GET', body, want = 200) {
+    const res = await http(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body && JSON.stringify(body),
+    });
+    const result = await res.json();
+    assert.equal(res.status, want, method + ' ' + path + ' ' + JSON.stringify(result));
+    return result;
+  }
+  const password = 'integration-password-only';
+  async function customer(email) {
+    return call(
+      '/auth/register',
+      null,
+      'POST',
+      { email, name: 'Test Customer', phone: '9990000111', password },
+      201,
+    );
+  }
+  const customerA = await customer('one@example.test'),
+    customerB = await customer('two@example.test');
+  const auth = { customer: customerA.token };
+  const hash = await bcrypt.hash(password, 4);
+  for (const [role, subtype] of [
+    ['Admin', 'admin_user'],
+    ['DeliveryPartner', 'delivery_partner'],
+    ['Staff', 'staff'],
+  ]) {
+    const email = role.toLowerCase() + '@example.test';
+    const {
+      rows: [u],
+    } = await pool.query(
+      'INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,$1) RETURNING user_id',
+      [role, email, '9990000111', hash],
+    );
+    if (role === 'Staff')
+      await pool.query('INSERT INTO staff(user_id,restaurant_id) VALUES ($1,1)', [u.user_id]);
+    else await pool.query('INSERT INTO ' + subtype + '(user_id) VALUES ($1)', [u.user_id]);
+    auth[role] = (await call('/auth/login', null, 'POST', { email, password })).token;
+  }
+  await t.test('all four role sessions restore and private routes enforce access', async () => {
+    for (const [role, token] of Object.entries(auth)) {
+      const me = await call('/auth/me', token);
+      assert.equal(
+        me.role,
+        { Admin: 'admin', Staff: 'staff', DeliveryPartner: 'driver', customer: 'customer' }[role],
+      );
+    }
+    await call('/auth/login', null, 'POST', { email: 'ONE@EXAMPLE.TEST', password });
+    await call('/auth/login', null, 'POST', { email: 'one@example.test', password: 'wrong' }, 401);
+    await call('/auth/register', null, 'POST', { role: 'admin' }, 403);
+    await call('/users', auth.customer, 'GET', undefined, 403);
+    await call('/orders', null, 'GET', undefined, 401);
+    await call('/users', auth.Admin);
+  });
+  const riderProfile = await call('/auth/me', auth.DeliveryPartner);
+  await call('/users/drivers/' + riderProfile.id + '/status', auth.DeliveryPartner, 'PATCH', {
+    status: 'Available',
+    city: 'Hyderabad',
+  });
+  const catalog = await call('/food-items');
+  const food = catalog.find((f) => f.restaurantId === '1' && f.isAvailable);
+  const price = Math.round(food.price * 100);
+  const restaurants = await call('/restaurants');
+  const restaurant = restaurants.find((r) => r.id === food.restaurantId);
+  const amount = price + Math.round(price * 0.09) + (restaurant.isFreeDelivery || price > 35000 ? 0 : 3000);
+  const input = () => ({
+    key: randomUUID(),
+    method: 'Razorpay',
+    expectedAmount: amount,
+    items: [{ itemId: food.id, quantity: 1 }],
+    address: { addressLine: '101 Test Road', city: 'Hyderabad', zipCode: '500001' },
+  });
+  let session, checkoutInput, entity;
+  const sign = (value, secret) => createHmac('sha256', secret).update(value).digest('hex');
+  const proof = () => ({
+    razorpay_order_id: entity.order_id,
+    razorpay_payment_id: entity.id,
+    razorpay_signature: sign(entity.order_id + '|' + entity.id, process.env.RAZORPAY_KEY_SECRET),
+  });
+  async function event(payment, valid = true) {
+    const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: payment } } });
+    const response = await http(base + '/payments/webhook', {
+      method: 'POST',
+      body,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': valid ? sign(body, process.env.RAZORPAY_WEBHOOK_SECRET) : '',
+      },
+    });
+    return response.status;
+  }
+  await t.test(
+    'server prices the menu and returns one gateway order for concurrent checkout retries',
+    async () => {
+      await call('/orders', auth.customer, 'POST', { ...input(), expectedAmount: 1 }, 409);
+      await call(
+        '/orders',
+        auth.customer,
+        'POST',
+        { ...input(), items: [{ itemId: food.id, quantity: -1 }] },
+        400,
+      );
+      checkoutInput = input();
+      const result = await Promise.all(
+        [1, 2].map(() => call('/orders', auth.customer, 'POST', checkoutInput)),
+      );
+      [session] = result;
+      assert.deepEqual(result[0], result[1]);
+      assert.equal(gatewayOrders.length, 1);
+      assert.equal(session.amount, amount);
+      assert.deepEqual(await call('/orders', auth.Staff), []);
+      await call('/orders/' + session.orderId, customerB.token, 'GET', undefined, 404);
+      await call('/orders', auth.customer, 'POST', { ...checkoutInput, method: 'COD' }, 409);
+    },
+  );
+  await t.test(
+    'failed payments stay out of kitchen queues and can be retried with the same checkout',
+    async () => {
+      const failed = {
+        id: 'pay_declined',
+        order_id: session.gatewayOrder,
+        amount,
+        currency: 'INR',
+        status: 'failed',
+      };
+      payments.set(failed.id, failed);
+      assert.equal((await call('/orders/checkout/' + checkoutInput.key, auth.customer)).confirmed, false);
+      assert.equal(
+        (await call('/orders', auth.customer, 'POST', checkoutInput)).gatewayOrder,
+        session.gatewayOrder,
+      );
+      assert.deepEqual(await call('/orders', auth.Staff), []);
+    },
+  );
+  await t.test('capture is required and callback and webhook are idempotent', async () => {
+    entity = {
+      id: 'pay_fixture',
+      order_id: session.gatewayOrder,
+      amount,
+      currency: 'INR',
+      status: 'authorized',
+    };
+    payments.set(entity.id, entity);
+    await call('/orders/verify', auth.customer, 'POST', proof(), 409);
+    await call('/orders/verify', customerB.token, 'POST', proof(), 404);
+    assert.equal(await event(entity, false), 400);
+    entity.status = 'captured';
+    assert.equal(await event({ ...entity, amount: amount + 1 }), 409);
+    await call('/orders/verify', auth.customer, 'POST', { ...proof(), razorpay_signature: '' }, 400);
+    const [verified, webhook] = await Promise.all([
+      call('/orders/verify', auth.customer, 'POST', proof()),
+      event(entity),
+    ]);
+    assert.equal(verified.confirmed, true);
+    assert.equal(webhook, 200);
+    assert.equal(await event(entity), 200);
+    assert.equal((await call('/orders', auth.Staff)).length, 1);
+    assert.deepEqual(await call('/orders', customerB.token), []);
+  });
+  await t.test('kitchen handover and customer OTP complete only the assigned delivery', async () => {
+    const path = '/orders/' + session.orderId;
+    for (const status of ['Preparing', 'Cooking', 'Packed', 'Out for Delivery']) {
+      const updated = await call(path + '/status', auth.Staff, 'PATCH', { status });
+      assert.equal(updated.otp, undefined);
+    }
+    const otherStaff = await pool.query(
+      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ('Second kitchen','second@staff.test','9990000000',$1,'Staff') RETURNING user_id",
+      [hash],
+    );
+    await pool.query('INSERT INTO staff(user_id,restaurant_id) VALUES ($1,2)', [otherStaff.rows[0].user_id]);
+    const outsider = (await call('/auth/login', null, 'POST', { email: 'second@staff.test', password }))
+      .token;
+    await call(path, outsider, 'GET', undefined, 404);
+    await call(path + '/status', outsider, 'PATCH', { status: 'Packed' }, 404);
+    const rider = await call(path, auth.DeliveryPartner);
+    assert.equal(rider.otp, undefined);
+    const { otp } = await call(path, auth.customer);
+    await call(
+      path + '/complete-delivery',
+      auth.DeliveryPartner,
+      'PATCH',
+      { otp: otp === '1111' ? '2222' : '1111' },
+      400,
+    );
+    const delivered = await call(path + '/complete-delivery', auth.DeliveryPartner, 'PATCH', { otp });
+    assert.equal(delivered.order.status, 'Delivered');
+    assert.equal(delivered.order.paymentStatus, 'Paid');
+  });
+  await t.test(
+    'webhook-only capture and provider reconciliation recover a lost browser callback',
+    async () => {
+      for (const route of ['webhook', 'status']) {
+        const b = input(),
+          s = await call('/orders', auth.customer, 'POST', b);
+        const payment = { ...entity, order_id: s.gatewayOrder, id: 'pay_' + route };
+        payments.set(payment.id, payment);
+        if (route === 'webhook') assert.equal(await event(payment), 200);
+        const status = await call('/orders/checkout/' + b.key, auth.customer);
+        assert.equal(status.confirmed, true);
+        assert.equal((await call('/orders/' + s.orderId, auth.customer)).paymentStatus, 'Paid');
+      }
+    },
+  );
+  await t.test(
+    'cash orders stay unpaid until handover, and unavailable gateways never mark online orders paid',
+    async () => {
+      const cash = await call('/orders', auth.customer, 'POST', { ...input(), method: 'COD' });
+      assert.equal((await call('/orders/' + cash.orderId, auth.customer)).paymentStatus, 'Pending');
+      for (const status of ['Preparing', 'Cooking', 'Packed', 'Out for Delivery'])
+        await call('/orders/' + cash.orderId + '/status', auth.Staff, 'PATCH', { status });
+      const { otp } = await call('/orders/' + cash.orderId, auth.customer);
+      assert.equal(
+        (await call('/orders/' + cash.orderId + '/complete-delivery', auth.DeliveryPartner, 'PATCH', { otp }))
+          .order.paymentStatus,
+        'Paid',
+      );
+      delete process.env.RAZORPAY_KEY_SECRET;
+      await call('/orders', auth.customer, 'POST', input(), 503);
+    },
+  );
+});

@@ -56,14 +56,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 placeholder="Search for Biryani, Butter Chicken, Tandoori, Kebabs..."
                 className="w-full bg-transparent border-none focus:outline-none text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-sm font-medium"
               />
-              <button
-                type="button"
-                onClick={() => onSearchChange('Truffle')}
-                title="Voice Search Simulation"
-                className="p-1.5 text-zinc-400 hover:text-[#FF6B00] transition-colors rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <Mic className="w-4 h-4" />
-              </button>
+
             </div>
 
             <div className="hidden sm:flex items-center gap-2 px-4 py-2 border-l border-zinc-200 dark:border-zinc-700 min-w-[170px] text-zinc-600 dark:text-zinc-300 text-xs font-semibold">

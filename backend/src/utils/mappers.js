@@ -6,6 +6,7 @@ export function mapRestaurant(r) {
   return {
     id: String(r.restaurant_id),
     name: r.name,
+    city: r.city,
     cuisine: r.cuisine_types || [],
     rating: Number(r.rating),
     reviewCount: r.review_count,
@@ -77,6 +78,7 @@ export function mapCoupon(c) {
 export function mapReview(r) {
   return {
     id: String(r.review_id),
+    restaurantId: String(r.restaurant_id),
     userName: r.user_name,
     userAvatar: r.user_avatar,
     rating: r.rating,

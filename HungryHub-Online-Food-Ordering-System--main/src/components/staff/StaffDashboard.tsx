@@ -3,6 +3,7 @@ import { Order, OrderStatus, FoodItem } from '../../types';
 import { ChefHat, Clock, CheckCircle2, AlertCircle, Plus, Edit2, Trash2, Search, Flame, Power, Volume2, VolumeX, Bell } from 'lucide-react';
 
 interface StaffDashboardProps {
+  restaurantId:string;
   orders: Order[];
   onUpdateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
   foodItems: FoodItem[];
@@ -13,6 +14,7 @@ interface StaffDashboardProps {
 
 export const StaffDashboard: React.FC<StaffDashboardProps> = ({
   orders,
+  restaurantId,
   onUpdateOrderStatus,
   foodItems,
   onToggleFoodAvailability,
@@ -86,8 +88,8 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
 
     const newItem: FoodItem = {
       id: `food-staff-${Date.now()}`,
-      restaurantId: 'rest-1',
-      restaurantName: "L'Antica Pizzeria",
+      restaurantId,
+      restaurantName: "",
       name: newName,
       description: newDesc || 'Freshly prepared kitchen specialty.',
       price: parseFloat(newPrice) || 18.5,
@@ -122,7 +124,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                 KDS Online
               </span>
             </div>
-            <p className="text-xs text-amber-100 mt-1">L'Antica Pizzeria • Managing Live Kitchen Workflows & Menu Items</p>
+            <p className="text-xs text-amber-100 mt-1">{foodItems[0]?.restaurantName || 'Kitchen'} · Orders and menu</p>
           </div>
         </div>
 
@@ -255,6 +257,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
+                    disabled={ord.status !== 'Preparing'}
                     onClick={() => onUpdateOrderStatus(ord.id, 'Cooking')}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       ord.status === 'Cooking' ? 'bg-orange-500 text-white' : 'border-zinc-300'
@@ -263,6 +266,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                     Cooking
                   </button>
                   <button
+                    disabled={ord.status !== 'Cooking'}
                     onClick={() => onUpdateOrderStatus(ord.id, 'Packed')}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       ord.status === 'Packed' ? 'bg-emerald-600 text-white' : 'border-zinc-300'
@@ -273,7 +277,8 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                 </div>
 
                 <button
-                  onClick={() => onUpdateOrderStatus(ord.id, 'Out for Delivery')}
+                  disabled={ord.status !== 'Packed'}
+                    onClick={() => onUpdateOrderStatus(ord.id, 'Out for Delivery')}
                   className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all"
                 >
                   Handover to Delivery Partner →

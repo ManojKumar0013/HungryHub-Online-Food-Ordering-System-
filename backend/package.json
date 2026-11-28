@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "db:setup": "node src/scripts/setupDb.js"
+    "db:setup": "node src/scripts/setupDb.js --init",
+    "db:migrate": "node src/scripts/setupDb.js",
+    "account:create": "node src/scripts/provision.js",
+    "test": "node --test test/checkout.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -15,5 +18,8 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -150,7 +150,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         <MapPin className="w-3 h-3 text-[#FF6B00]" /> Delivery Address
                       </span>
                       <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 mt-1">
-                        {ord.deliveryAddress.addressLine}, {selectedLocation}
+                        {ord.deliveryAddress.addressLine}, {ord.deliveryAddress.city} {ord.deliveryAddress.zipCode}
                       </p>
                     </div>
 
@@ -158,7 +158,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700 flex items-center justify-between">
                         <div>
                           <span className="text-[10px] text-zinc-400 font-bold uppercase">Delivery OTP</span>
-                          <p className="text-sm font-mono font-bold text-[#FF6B00]">{ord.otp || '4829'}</p>
+                          <p className="text-sm font-mono font-bold text-[#FF6B00]">{ord.otp || '—'}</p>
                         </div>
                         <div className="text-right">
                           <span className="text-[10px] text-zinc-400 font-bold uppercase">Agent</span>

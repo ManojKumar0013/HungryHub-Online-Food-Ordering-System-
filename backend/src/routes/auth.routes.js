@@ -1,123 +1,111 @@
-import { asyncRouter } from '../utils/asyncRouter.js';
 import bcrypt from 'bcryptjs';
-import { query } from '../db.js';
-import { signToken } from '../middleware/auth.js';
+import { asyncRouter } from '../utils/asyncRouter.js';
+import { query, transaction } from '../db.js';
+import { authorize, signToken } from '../middleware/auth.js';
+import { check } from '../utils/errors.js';
 import { mapUserProfile } from '../utils/mappers.js';
 
 const router = asyncRouter();
+const attempts = new Map();
+const windowMs = 10 * 60 * 1000;
+setInterval(() => {
+  for (const [ip, bucket] of attempts) if (bucket.until <= Date.now()) attempts.delete(ip);
+}, windowMs).unref();
 
-const ROLE_MAP = { customer: 'Customer', staff: 'Staff', driver: 'DeliveryPartner', admin: 'Admin' };
-
-// POST /api/auth/login  { email, password }
-router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-
-  const { rows } = await query('SELECT * FROM app_user WHERE email = $1', [email]);
-  const user = rows[0];
-  if (!user) return res.status(401).json({ error: 'Invalid email or password' });
-
-  const ok = bcrypt.compareSync(password, user.password_hash);
-  if (!ok) return res.status(401).json({ error: 'Invalid email or password' });
-
-  const profile = await loadProfile(user);
-  const token = signToken({ userId: user.user_id, role: user.role });
-  res.json({ token, user: profile });
-});
-
-// POST /api/auth/register  { name, email, phone, password, role, ... }
-router.post('/register', async (req, res) => {
-  const {
-    name,
-    email,
-    phone,
-    password,
-    role = 'customer',
-    stationId,
-    designation,
-    restaurantId,
-    vehicleType,
-    vehicleNumber,
-    securityToken,
-    addressLine,
-    city,
-    zipCode,
-  } = req.body;
-
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: 'Name, email and password are required' });
+function limit(req, res, next) {
+  let bucket = attempts.get(req.ip);
+  if (!bucket || bucket.until <= Date.now()) {
+    bucket = { count: 0, until: Date.now() + windowMs };
+    attempts.set(req.ip, bucket);
   }
-
-  // Admin security key verification
-  if (role === 'admin') {
-    if (!securityToken || securityToken.trim() !== 'MASTER-KEY-882') {
-      return res.status(403).json({ error: 'Valid Master Security Key is required for Admin registration (Demo Key: MASTER-KEY-882).' });
-    }
-  }
-
-  const dbRole = ROLE_MAP[role] || 'Customer';
-
-  const existing = await query('SELECT 1 FROM app_user WHERE email = $1', [email]);
-  if (existing.rows.length) return res.status(409).json({ error: 'An account with this email already exists' });
-
-  const passwordHash = bcrypt.hashSync(password, 10);
-
-  const { rows } = await query(
-    `INSERT INTO app_user (name, email, phone, password_hash, role) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-    [name, email, phone || '', passwordHash, dbRole]
-  );
-  const user = rows[0];
-
-  if (dbRole === 'Customer') {
-    await query('INSERT INTO customer (user_id, wallet_balance) VALUES ($1, $2)', [user.user_id, 100.00]);
-    if (addressLine || city) {
-      await query(
-        `INSERT INTO customer_address (customer_id, title, address_line, city, zip_code, is_default)
-         VALUES ($1, $2, $3, $4, $5, true)`,
-        [user.user_id, 'Primary Address', addressLine || 'Flat 402, Green Valley Apartments', city || 'Hyderabad', zipCode || '500081']
-      );
-    }
-  } else if (dbRole === 'Staff') {
-    let restId = restaurantId;
-    if (!restId && stationId) {
-      const match = stationId.match(/\d+/);
-      if (match) {
-        const found = await query('SELECT restaurant_id FROM restaurant WHERE restaurant_id = $1', [parseInt(match[0])]);
-        if (found.rows.length) restId = found.rows[0].restaurant_id;
-      }
-    }
-    if (!restId) {
-      const firstRest = await query('SELECT restaurant_id FROM restaurant ORDER BY restaurant_id ASC LIMIT 1');
-      restId = firstRest.rows[0]?.restaurant_id || 1;
-    }
-    await query(
-      'INSERT INTO staff (user_id, restaurant_id, designation) VALUES ($1, $2, $3)',
-      [user.user_id, restId, designation || 'Kitchen Staff']
-    );
-  } else if (dbRole === 'DeliveryPartner') {
-    await query(
-      'INSERT INTO delivery_partner (user_id, vehicle_type, vehicle_number, availability_status) VALUES ($1, $2, $3, $4)',
-      [user.user_id, vehicleType || 'EV Scooter', vehicleNumber || 'TS 09 HH 1010', 'Available']
-    );
-  } else if (dbRole === 'Admin') {
-    await query('INSERT INTO admin_user (user_id, access_level) VALUES ($1, $2)', [user.user_id, 'Full']);
-  }
-
-  const profile = await loadProfile(user);
-  const token = signToken({ userId: user.user_id, role: user.role });
-  res.status(201).json({ token, user: profile });
-});
-
-async function loadProfile(user) {
-  let addresses = [];
-  let walletBalance = 0;
-  if (user.role === 'Customer') {
-    const cust = await query('SELECT wallet_balance FROM customer WHERE user_id=$1', [user.user_id]);
-    walletBalance = cust.rows[0]?.wallet_balance ?? 0;
-    const addr = await query('SELECT * FROM customer_address WHERE customer_id=$1 ORDER BY is_default DESC', [user.user_id]);
-    addresses = addr.rows;
-  }
-  return mapUserProfile({ ...user, wallet_balance: walletBalance }, addresses);
+  if (++bucket.count > 60) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+  next();
 }
 
+async function profile(id) {
+  const {
+    rows: [user],
+  } = await query(
+    `SELECT u.*, c.wallet_balance, s.restaurant_id, d.availability_status, d.service_city
+     FROM app_user u LEFT JOIN customer c USING(user_id) LEFT JOIN staff s USING(user_id)
+     LEFT JOIN delivery_partner d USING(user_id) WHERE u.user_id=$1`,
+    [id],
+  );
+  const { rows: addresses } =
+    user.role === 'Customer'
+      ? await query('SELECT * FROM customer_address WHERE customer_id=$1 ORDER BY is_default DESC', [id])
+      : { rows: [] };
+  if (user.role === 'Customer' && addresses.length === 0) {
+    const {
+      rows: [last],
+    } = await query(
+      `SELECT o.delivery_address_line AS address_line, o.delivery_city AS city, o.delivery_zip AS zip_code,
+      o.order_id AS address_id, 'Last delivery' AS title, true AS is_default
+      FROM orders o JOIN payment p USING(order_id) WHERE customer_id=$1 AND (p.payment_status='Paid' OR p.payment_method='COD')
+      ORDER BY o.order_id DESC LIMIT 1`,
+      [id],
+    );
+    if (last) addresses.push(last);
+  }
+  return {
+    ...mapUserProfile(user, addresses),
+    restaurantId: user.restaurant_id?.toString(),
+    driverStatus: user.availability_status,
+    serviceCity: user.service_city,
+  };
+}
+
+router.get('/me', authorize(), async (req, res) => res.json(await profile(req.user.user_id)));
+
+router.post('/login', limit, async (req, res) => {
+  const { email, password } = req.body;
+  check(
+    typeof email === 'string' && typeof password === 'string' && password.length <= 256,
+    400,
+    'Enter an email and password.',
+  );
+  const {
+    rows: [user],
+  } = await query('SELECT * FROM app_user WHERE lower(email)=lower($1)', [email.trim()]);
+  check(
+    user && password !== 'demo1234' && (await bcrypt.compare(password, user.password_hash)),
+    401,
+    'Invalid email or password.',
+  );
+  res.json({ token: signToken(user), user: await profile(user.user_id) });
+});
+
+router.post('/register', limit, async (req, res) => {
+  const { name, email, password, phone, role = 'customer' } = req.body;
+  check(role === 'customer', 403, 'Business accounts are provisioned by the operator.');
+  check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'Enter your name.');
+  check(
+    typeof email === 'string' && email.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()),
+    400,
+    'Enter a valid email.',
+  );
+  check(
+    typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72,
+    400,
+    'Use a password of 10 characters or more, up to 72 bytes.',
+  );
+  check(
+    typeof phone === 'string' && /^\+?[\d ()-]{10,20}$/.test(phone),
+    400,
+    'Enter a delivery contact number.',
+  );
+  const hash = await bcrypt.hash(password, 12);
+  const user = await transaction(async (client) => {
+    const {
+      rows: [user],
+    } = await client.query(
+      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'Customer') ON CONFLICT DO NOTHING RETURNING user_id",
+      [name.trim(), email.trim().toLowerCase(), phone, hash],
+    );
+    check(user, 409, 'An account already uses this email.');
+    await client.query('INSERT INTO customer(user_id) VALUES ($1)', [user.user_id]);
+    return user;
+  });
+  res.status(201).json({ token: signToken(user), user: await profile(user.user_id) });
+});
 export default router;

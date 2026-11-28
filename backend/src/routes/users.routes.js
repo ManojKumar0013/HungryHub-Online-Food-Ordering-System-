@@ -1,3 +1,5 @@
+import { authorize } from '../middleware/auth.js';
+import { check } from '../utils/errors.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { query } from '../db.js';
 import { mapUserProfile } from '../utils/mappers.js';
@@ -5,7 +7,7 @@ import { mapUserProfile } from '../utils/mappers.js';
 const router = asyncRouter();
 
 // GET /api/users  — Comprehensive user directory across all roles for Admin
-router.get('/', async (req, res) => {
+router.get('/', authorize('Admin'), async (req, res) => {
   const { role } = req.query;
   let sql = `
     SELECT 
@@ -51,7 +53,7 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/users/customers   — Admin dashboard customer table
-router.get('/customers', async (_req, res) => {
+router.get('/customers', authorize('Admin'), async (_req, res) => {
   const { rows: users } = await query(
     `SELECT u.*, c.wallet_balance FROM app_user u JOIN customer c ON c.user_id = u.user_id ORDER BY u.user_id`
   );
@@ -61,38 +63,48 @@ router.get('/customers', async (_req, res) => {
 });
 
 // DELETE /api/users/customers/:id   — Backward compatibility: deactivate/remove customer
-router.delete('/customers/:id', async (req, res) => {
+router.delete('/customers/:id', authorize('Admin'), async (req, res) => {
+  check(String(req.user.user_id) !== req.params.id,409,'You cannot remove your active account.');
   const { rowCount } = await query('DELETE FROM app_user WHERE user_id = $1 AND role = $2', [req.params.id, 'Customer']);
   if (!rowCount) return res.status(404).json({ error: 'Customer not found' });
   res.status(204).end();
 });
 
 // DELETE /api/users/:id   — Admin: deactivate/remove any user
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authorize('Admin'), async (req, res) => {
+  check(String(req.user.user_id) !== req.params.id,409,'You cannot remove your active account.');
   const { rowCount } = await query('DELETE FROM app_user WHERE user_id = $1', [req.params.id]);
   if (!rowCount) return res.status(404).json({ error: 'User not found' });
   res.status(204).end();
 });
 
 // PATCH /api/users/drivers/:id/status — Update delivery partner availability
-router.patch('/drivers/:id/status', async (req, res) => {
+router.patch('/drivers/:id/status', authorize('DeliveryPartner','Admin'), async (req, res) => {
+  check(req.user.role === 'Admin' || String(req.user.user_id) === req.params.id,403,'Access denied.');
   const { status } = req.body;
   if (!status) return res.status(400).json({ error: 'Status is required' });
-  const valid = ['Available', 'Unavailable', 'OnDelivery'];
+  const valid = ['Available', 'Unavailable'];
   if (!valid.includes(status)) {
     return res.status(400).json({ error: `Status must be one of: ${valid.join(', ')}` });
   }
 
+  const city = req.body.city?.trim?.() || null;
+  if (status === 'Available') {
+    check(city && city.length <= 50,400,'Choose a service city before going online.');
+    const area=await query('SELECT 1 FROM restaurant WHERE lower(city)=lower($1) AND is_active LIMIT 1',[city]);
+    check(area.rowCount,400,'Choose a city served by HungryHub.');
+  }
   const { rows } = await query(
-    `UPDATE delivery_partner SET availability_status = $1 WHERE user_id = $2 RETURNING *`,
-    [status, req.params.id]
+    `UPDATE delivery_partner SET availability_status = $1, service_city=COALESCE($3,service_city) WHERE user_id = $2 AND availability_status != 'OnDelivery' RETURNING *`,
+    [status, req.params.id,city]
   );
-  if (!rows.length) return res.status(404).json({ error: 'Delivery partner record not found' });
+  if (!rows.length) return res.status(409).json({ error: 'Finish your active delivery before changing availability.' });
   res.json({ success: true, driver: rows[0] });
 });
 
 // GET /api/users/:id/addresses
-router.get('/:id/addresses', async (req, res) => {
+router.get('/:id/addresses', authorize('Customer','Admin'), async (req, res) => {
+  check(req.user.role === 'Admin' || String(req.user.user_id) === req.params.id,403,'Access denied.');
   const { rows } = await query('SELECT * FROM customer_address WHERE customer_id = $1 ORDER BY is_default DESC', [req.params.id]);
   res.json(
     rows.map((a) => ({

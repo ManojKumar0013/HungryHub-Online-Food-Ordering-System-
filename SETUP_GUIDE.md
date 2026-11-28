@@ -1,143 +1,69 @@
-# HungryHub — Postgres Backend Setup Guide
+# Deploy HungryHub with Razorpay Test Mode
 
-This package connects your existing React frontend to a real PostgreSQL
-database via a new Express API. It was built directly from your two
-project docs (DBMS design + UI design) and tested end-to-end against a
-real local Postgres instance before being handed to you.
+Use Node 22 or newer and PostgreSQL. The browser, Express API and database run as separate services. The current checkout accepts Razorpay test keys and cash on delivery.
 
-## What's in this package
+## 1. Configure the backend
 
-```
-backend/                      ← NEW. The Express + PostgreSQL API server
-  database/
-    schema.sql                ← Full DB schema (extends your DBMS doc's tables)
-    seed.sql                  ← Seed data matching your team's mockData.ts
-  src/
-    server.js                 ← Express entrypoint
-    db.js                     ← Postgres connection pool
-    routes/                   ← auth, restaurants, food-items, orders, users, misc
-    utils/mappers.js          ← Converts DB rows → your exact types.ts shapes
-    scripts/setupDb.js        ← One-command DB creation + schema + seed
-  package.json
-  .env.example
+On Render set the service root to `backend`, the build command to `npm ci`, and the start command to `npm start`. Add these environment variables privately.
 
-frontend-updates/             ← Files to copy into YOUR existing frontend project
-  src/api.ts                  ← NEW. Typed fetch client for the backend
-  src/App.tsx                 ← UPDATED. Now loads data from the API instead of mockData.ts
-  src/components/common/AuthModal.tsx  ← UPDATED. Calls real /api/auth/login + /register
-  src/vite-env.d.ts           ← NEW. Just adds Vite env typing for api.ts
-  .env.local.example
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Your PostgreSQL connection string. For Neon, use the connection string from your project with TLS enabled. |
+| `JWT_SECRET` | A new private random string. Generate one with the command below. |
+| `FRONTEND_ORIGIN` | Your exact Vercel origin, e.g. `https://hungry-hub-online-food-ordering-sys.vercel.app`, without a trailing slash. |
+| `RAZORPAY_KEY_ID` | The key ID beginning with `rzp_test_` from your Razorpay Test Mode dashboard. |
+| `RAZORPAY_KEY_SECRET` | The secret generated with that test key. |
+| `RAZORPAY_WEBHOOK_SECRET` | A separate random value you also enter when creating the webhook. |
+
+Generate independent values for the JWT and webhook secrets. Earlier versions tracked a backend environment file. Rotate the old database credentials and JWT secret before connecting a public deployment.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-Everything else in your frontend (`components/`, `data/mockData.ts`, `types.ts`,
-`utils/`) is untouched — `mockData.ts` is no longer imported by `App.tsx` but
-you can leave the file in place or delete it later.
+For local development, copy `backend/.env.example` to `backend/.env`, fill in the values, and set `FRONTEND_ORIGIN=http://localhost:3000`.
 
-## 1. Install PostgreSQL locally (if you haven't already)
+## 2. Apply the database changes
 
-- **Windows:** https://www.postgresql.org/download/windows/
-- **macOS:** `brew install postgresql@16 && brew services start postgresql@16`
-- **Linux:** `sudo apt install postgresql postgresql-contrib`
+From `backend`, run `npm ci` first. Point `DATABASE_URL` at the intended database.
 
-Remember the password you set for the `postgres` user during install.
+| Database | Command | Effect |
+| --- | --- | --- |
+| New, empty database | `npm run db:setup` | Initializes tables, sample restaurants, dishes and coupons, then applies migrations. |
+| Existing HungryHub database | `npm run db:migrate` | Adds checkout, payment and delivery fields in a transaction. Existing orders are retained. |
 
-## 2. Set up the backend
+Run the migration before routing traffic to the upgraded API. If an older database has emails differing only by case, reconcile those accounts before retrying the migration. Existing records marked paid by the old demo checkout are historical data without Razorpay capture evidence. Use a fresh staging database for your first end-to-end test.
 
-```bash
-cd backend
-npm install
-cp .env.example .env
+## 3. Provide accounts for the four portals
+
+Customer signup is available on the website. To create business accounts, run the following commands in a private terminal configured for the target database. Replace the sample identities, phone numbers and staff restaurant ID. Each command prints the new account password once. Share it privately with that operator. The public demo password from earlier versions is disabled.
+
+```sh
+npm run account:create -- Staff kitchen@example.com "Kitchen Operator" 9990000001 1
+npm run account:create -- DeliveryPartner rider@example.com "Delivery Rider" 9990000002
+npm run account:create -- Admin admin@example.com "Platform Admin" 9990000003
 ```
 
-Open `.env` and set `PGPASSWORD` (and `PGUSER`/`PGHOST`/`PGPORT` if you changed
-Postgres's defaults). Then create and seed the database in one command:
+All four roles use the same sign-in form. The stored account role opens the corresponding portal. To cover an order, the rider selects the restaurant’s city and goes online.
 
-```bash
-npm run db:setup
-```
+## 4. Enable Razorpay Checkout and webhooks
 
-This creates the `hungryhub` database, runs `schema.sql`, then `seed.sql`.
-You'll see restaurants, menu items, demo users (one per role), and a few
-sample orders — all matching your team's original mock data.
+1. Open the Razorpay dashboard in **Test Mode**. Generate a test key pair for Render and enable automatic capture.
+2. Add the HTTPS webhook `https://YOUR-RENDER-HOST/api/payments/webhook`. Subscribe to `payment.captured`. Use the same webhook secret as Render.
+3. Deploy the API and visit `https://YOUR-RENDER-HOST/api/health`.
+4. In Vercel set the root directory to `HungryHub-Online-Food-Ordering-System--main`, choose Vite, use `npm run build` and output `dist`. Set `VITE_API_URL=https://YOUR-RENDER-HOST/api`, then rebuild. The frontend receives the public Razorpay key ID during checkout.
+5. In a browser, sign up, add a dish, enter an address in the restaurant’s city and choose **Razorpay · Test mode**. Use Razorpay’s published test payment details. The receipt displays the HungryHub order number and the delivery-truck animation after capture.
+6. Try closing the payment window. The same checkout can be resumed after a refresh in that tab. If a payment was submitted, use **Check order status**. A signed capture webhook can confirm the order while the customer is away.
+7. In separate browser profiles, sign in as staff and rider. Advance the kitchen order through preparing, cooking and packed, then hand it over. Complete delivery with the code displayed to the ordering customer. A cash order should be pending until the rider collects payment and confirms handover.
 
-Start the API server:
+The account dashboard supplies test methods and determines which payment options are available. A captured test payment appears in Test Mode and moves no real funds. Live keys require a separate release decision.
 
-```bash
-npm run dev
-```
+- [Razorpay Standard Checkout and test payments](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/)
+- [Razorpay webhook configuration and validation](https://razorpay.com/docs/webhooks/validate-test/)
+- [Order confirmation animation reference](https://codingstella.com/how-to-create-order-confirm-animation-using-html-css-and-js/)
 
-You should see `HungryHub API listening on http://localhost:4000`.
-Sanity check it: open http://localhost:4000/api/health in a browser —
-you should see `{"status":"ok"}`.
+## Local development and verification
 
-## 3. Wire up the frontend
+Start the API with `npm start` from `backend`. In the Vite directory run `npm ci` and `npm run dev`. The default local API URL is `http://localhost:4000/api`.
 
-Copy the files from `frontend-updates/` into your frontend project,
-keeping the same folder structure (they'll overwrite `App.tsx` and
-`AuthModal.tsx`, and add `api.ts` + `vite-env.d.ts` as new files):
-
-```
-frontend-updates/src/api.ts                              → src/api.ts
-frontend-updates/src/App.tsx                              → src/App.tsx
-frontend-updates/src/components/common/AuthModal.tsx      → src/components/common/AuthModal.tsx
-frontend-updates/src/vite-env.d.ts                         → src/vite-env.d.ts
-```
-
-If your backend runs anywhere other than `http://localhost:4000`, copy
-`.env.local.example` to `.env.local` in your frontend root and set
-`VITE_API_URL` accordingly.
-
-Then just run your frontend as usual:
-
-```bash
-npm run dev
-```
-
-The app auto-signs-in as the demo customer on load (same as your old mock
-data did), and everything — restaurants, menu items, cart, checkout,
-order tracking, staff/driver/admin dashboards — now reads and writes to
-Postgres instead of in-memory arrays.
-
-**Demo login (all portals):** password `demo1234` for every seeded account
-(`customer@hungryhub.in`, `staff@pizzeria.in`, `driver@hungryhub.in`,
-`admin@hungryhub.in`). The "Instant 1-Click Demo Login" button in each
-portal tab logs in with these automatically.
-
-## What actually changed vs. your DBMS design doc
-
-`database/schema.sql` keeps every entity, relationship, and business rule
-from your design doc (specialization, weak entities, 1:1 Order–Payment–Delivery,
-the status-consistency trigger) and adds a handful of clearly-commented
-`-- EXTENSION` columns/tables your UI needs but the doc didn't model —
-multiple customer addresses, food variants/toppings, coupons, and reviews.
-This is the same kind of refinement your doc already did when it split
-`PAYMENT` and `DELIVERY` out of `ORDERS`, so it should be easy to explain
-in a viva if asked.
-
-## Known simplifications (worth knowing, not blockers)
-
-- **Cart isn't persisted server-side.** The `CART`/`CART_ITEM` tables exist
-  in the schema (per your doc) but the app keeps the in-progress cart in
-  React state and only writes to the database at checkout — same as most
-  real delivery apps.
-- **Reviews added through the UI aren't sent to the API yet** — only the
-  seeded ones are read from Postgres. `POST /api/reviews` already exists
-  in the backend if you want to wire that up.
-- **Auth is intentionally simple** (bcrypt + JWT, no refresh tokens/roles
-  middleware) — appropriate for a course project, not production-hardened.
-
-## Testing it yourself
-
-With the backend running, try:
-
-```bash
-curl http://localhost:4000/api/restaurants
-curl http://localhost:4000/api/food-items
-curl -X POST http://localhost:4000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"customer@hungryhub.in","password":"demo1234"}'
-```
-
-If anything returns an error, check `npm run dev` output in the backend
-terminal — the API returns errors as JSON with a `detail` field pointing
-at the actual Postgres error, which is usually enough to debug from.
+From `backend`, set `TEST_DATABASE_URL` to a disposable PostgreSQL database and run `npm test`. The suite creates and drops its own temporary schema and replaces the external gateway with a test fixture. From the Vite directory, run `npm run lint` and `npm run build`.

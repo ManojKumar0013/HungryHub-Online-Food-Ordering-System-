@@ -9,9 +9,9 @@ export function asyncRouter() {
   const router = Router();
   for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
     const original = router[method].bind(router);
-    router[method] = (path, handler) => original(path, (req, res, next) => {
+    router[method] = (path, ...handlers) => original(path, ...handlers.map(handler => (req, res, next) => {
       Promise.resolve(handler(req, res, next)).catch(next);
-    });
+    }));
   }
   return router;
 }
