@@ -36,7 +36,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 // ---------- Auth ----------
-interface Session { token: string; user: UserProfile; recoveryCode?: string }
+interface AuthSession { token: string; user: UserProfile; recoveryCode?: string }
 
 export const recoveryOptions = () => request<{ email: boolean }>('/auth/recovery-options');
 
@@ -47,8 +47,8 @@ export function resetPassword(email: string, code: string, password: string) {
   return request<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, password }) });
 }
 
-export async function login(email: string, password: string): Promise<Session> {
-  const data = await request<Session>('/auth/login', {
+export async function login(email: string, password: string): Promise<AuthSession> {
+  const data = await request<AuthSession>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password, includeRecoveryCode: true }),
   });
@@ -73,8 +73,8 @@ export interface RegisterInput {
   zipCode?: string;
 }
 
-export async function register(input: RegisterInput): Promise<Session> {
-  const data = await request<Session>('/auth/register', {
+export async function register(input: RegisterInput): Promise<AuthSession> {
+  const data = await request<AuthSession>('/auth/register', {
     method: 'POST',
     body: JSON.stringify({ ...input, includeRecoveryCode: true }),
   });
