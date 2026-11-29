@@ -1,11 +1,13 @@
 .truck-confirm {display:grid;place-items:center;overflow:hidden;perspective:520px;margin:8px 0 18px;height:78px}
-.truck-surface {width:min(240px,90%);height:50px;position:relative;transform-style:preserve-3d;background:linear-gradient(140deg,#343746,#20232e);color:white;border-radius:14px;box-shadow:0 6px 12px #15172835}
+.truck-action {width:min(240px,90%);height:50px;position:relative;perspective:520px;border-radius:14px;color:white}
+.truck-surface {position:absolute;inset:0;display:block;background:linear-gradient(140deg,#343746,#20232e);color:white;border-radius:14px;box-shadow:0 6px 12px #15172835}
 .truck-start,.truck-finish {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:700;backface-visibility:hidden}
+.hh-sheet .confirmed .truck-action:disabled {opacity:1}
 .confirmed .truck-surface{animation:hh-flip 3.5s ease-in-out both}
 .truck-confirm:not(.confirmed) .truck-finish,.truck-confirm:not(.confirmed) .truck-street{display:none}
-.truck-surface:not(:disabled){cursor:pointer}.truck-surface:focus-visible{outline:3px solid #c25a12;outline-offset:3px}
+.truck-action:not(:disabled){cursor:pointer}.truck-action:focus-visible{outline:3px solid #c25a12;outline-offset:3px}
 .confirmed .truck-start {animation:hh-label-out 3.5s both}.truck-finish {animation:hh-label-in 3.5s both}.truck-finish svg{color:#76e9a6}
-.truck-street {position:absolute;bottom:100%;left:0;width:100%;height:6px;background:#54586b;border-radius:3px;transform-origin:center bottom;transform:rotateX(90deg);transform-style:preserve-3d}
+.truck-street {position:absolute;bottom:2px;left:0;width:100%;height:6px;background:#54586b;border-radius:3px;animation:hh-street 3.5s both}
 .truck-street::before {content:'';position:absolute;inset:2px 0;background:repeating-linear-gradient(90deg,#e0d5ba 0 9px,transparent 9px 24px)}
 .truck-vehicle {position:absolute;bottom:5px;left:0;width:78px;height:38px;animation:hh-travel 3.5s both;transform-origin:center bottom}
 .truck-vehicle::after {content:'';position:absolute;bottom:4px;left:1px;width:77px;height:4px;background:#20232c;border-radius:2px}
@@ -17,6 +19,7 @@
 .truck-tyre {z-index:2;position:absolute;bottom:0;width:12px;height:12px;border:3px solid #242630;border-radius:50%;background:conic-gradient(#aaaeb4,#646c78,#d5d8d9,#737986);animation:hh-roll 3.5s both}
 .truck-tyre.rear{left:15px}.truck-tyre.front{left:59px}
 .truck-box {position:absolute;bottom:9px;left:6px;width:15px;height:15px;border:1px solid #996a32;border-radius:2px;background:linear-gradient(90deg,#dbab67 38%,#f8ddb0 38% 57%,#c79759 58%);animation:hh-pack 3.5s both}
+@keyframes hh-street {0%,12%,89%,100%{opacity:0}22%,80%{opacity:1}}
 @keyframes hh-flip {0%,7%,100%{transform:rotateX(0)}22%,80%{transform:rotateX(-90deg);border-radius:6px}}
 @keyframes hh-travel {0%,38%{transform:translateX(36px)}42%{transform:translateX(36px) scaleY(.94)}48%{transform:translateX(37px)}64%{transform:translateX(85px)}69%{transform:translateX(81px)}84%,100%{transform:translateX(245px);opacity:0}79%{opacity:1}}
 @keyframes hh-pack {0%,15%{transform:translate(-30px,-10px) scale(.55);opacity:0}22%{transform:translate(-26px,-8px);opacity:1}39%,100%{transform:translate(12px,0);opacity:1}}
