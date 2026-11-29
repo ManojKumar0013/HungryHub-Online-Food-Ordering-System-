@@ -17,6 +17,7 @@ try {
     }
     await client.query(await sql('migrations/001_checkout.sql'));
     await addCityMenus(client);
+    await client.query(await sql("migrations/003_password_recovery.sql"));
   });
   console.log('HungryHub schema is ready.');
 } catch (error) {

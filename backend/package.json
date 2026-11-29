@@ -9,6 +9,7 @@
     "start:render": "npm run db:migrate && npm start",
     "db:setup": "node src/scripts/setupDb.js --init",
     "db:migrate": "node src/scripts/setupDb.js",
+    "account:recovery": "node src/scripts/recoveryCode.js",
     "account:create": "node src/scripts/provision.js",
     "test": "node --test test/checkout.test.js"
   },

@@ -36,10 +36,21 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 // ---------- Auth ----------
-export async function login(email: string, password: string): Promise<{ token: string; user: UserProfile }> {
-  const data = await request<{ token: string; user: UserProfile }>('/auth/login', {
+interface AuthSession { token: string; user: UserProfile; recoveryCode?: string }
+
+export const recoveryOptions = () => request<{ email: boolean }>('/auth/recovery-options');
+
+export function requestResetCode(email: string) {
+  return request<{ message: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+export function resetPassword(email: string, code: string, password: string) {
+  return request<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, password }) });
+}
+
+export async function login(email: string, password: string): Promise<AuthSession> {
+  const data = await request<AuthSession>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, includeRecoveryCode: true }),
   });
   localStorage.setItem('hungryhub_token', data.token);
   return data;
@@ -62,10 +73,10 @@ export interface RegisterInput {
   zipCode?: string;
 }
 
-export async function register(input: RegisterInput): Promise<{ token: string; user: UserProfile }> {
-  const data = await request<{ token: string; user: UserProfile }>('/auth/register', {
+export async function register(input: RegisterInput): Promise<AuthSession> {
+  const data = await request<AuthSession>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, includeRecoveryCode: true }),
   });
   localStorage.setItem('hungryhub_token', data.token);
   return data;

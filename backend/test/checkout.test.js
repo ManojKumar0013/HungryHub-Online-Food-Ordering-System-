@@ -32,6 +32,8 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
   for (const name of [
     'schema.sql',
     'seed.sql',
+    'migrations/003_password_recovery.sql',
+    'migrations/003_password_recovery.sql',
     'migrations/001_checkout.sql',
     'migrations/001_checkout.sql',
   ]) {
@@ -57,10 +59,15 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = 'http://127.0.0.1:' + server.address().port + '/api';
+  const sentMail = [];
   const http = globalThis.fetch,
     payments = new Map(),
     gatewayOrders = [];
   t.mock.method(globalThis, 'fetch', async (path, init) => {
+    if (path === 'https://api.resend.com/emails') {
+      sentMail.push(JSON.parse(init.body));
+      return Response.json({ id: 'local-test' });
+    }
     if (!String(path).startsWith('https://api.razorpay.com/v1/')) return http(path, init);
     if (path.endsWith('/orders') && init.method === 'POST') {
       const o = { ...JSON.parse(init.body), id: 'order_' + randomUUID() };
@@ -77,7 +84,7 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: body && JSON.stringify(body),
     });
-    const result = await res.json();
+    const result = res.status === 204 ? undefined : await res.json();
     assert.equal(res.status, want, method + ' ' + path + ' ' + JSON.stringify(result));
     return result;
   }
@@ -95,6 +102,43 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
     }
     assert.deepEqual(await call('/ready'), ready);
     await call('/orders/checkout', null, 'POST', {}, 401);
+  });
+  await t.test('eight-character passwords and single-use recovery revoke existing sessions', async () => {
+    const email = 'recover@example.test';
+    const input = { name: 'Recovery test', phone: '9990000111', email, includeRecoveryCode: true };
+    await call('/auth/register', null, 'POST', { ...input, password: '1234567' }, 400);
+    const original = await call('/auth/register', null, 'POST', { ...input, password: 'eight-01' }, 201);
+    assert.ok(original.recoveryCode);
+    const signin = await call('/auth/login', null, 'POST', { email, password: 'eight-01', includeRecoveryCode: true });
+    assert.equal(signin.recoveryCode, undefined);
+    const reset = { email, code: original.recoveryCode, password: 'eight-02' };
+    await call('/auth/reset-password', null, 'POST', { ...reset, email: 'other@example.test' }, 400);
+    await call('/auth/reset-password', null, 'POST', { ...reset, password: '1234567' }, 400);
+    const results = await Promise.all([1, 2].map(() => http(base + '/auth/reset-password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reset),
+    })));
+    assert.deepEqual(results.map(r => r.status).sort(), [204, 400]);
+    await call('/auth/me', original.token, 'GET', undefined, 401);
+    await call('/auth/login', null, 'POST', { email, password: 'eight-01' }, 401);
+    const next = await call('/auth/login', null, 'POST', { email, password: 'eight-02', includeRecoveryCode: true });
+    assert.ok(next.recoveryCode && next.recoveryCode !== original.recoveryCode);
+
+    process.env.RESEND_API_KEY = 'fixture';
+    process.env.PASSWORD_RESET_FROM = 'test@example.test';
+    try {
+      const unknown = await call('/auth/forgot-password', null, 'POST', { email: 'unknown@example.test' }, 202);
+      const known = await call('/auth/forgot-password', null, 'POST', { email }, 202);
+      assert.deepEqual(known, unknown);
+      await call('/auth/forgot-password', null, 'POST', { email }, 202);
+      assert.equal(sentMail.length, 1);
+      const code = sentMail[0].text.split('\n\n')[1];
+      assert.deepEqual(sentMail[0].to, [email]);
+      await pool.query("UPDATE app_user SET reset_code_expires_at=now()-interval '1 minute' WHERE email=$1", [email]);
+      await call('/auth/reset-password', null, 'POST', { ...reset, code }, 400);
+      await call('/auth/forgot-password', null, 'POST', { email }, 202);
+      await call('/auth/reset-password', null, 'POST', { ...reset, code: sentMail[1].text.split('\n\n')[1] }, 204);
+      await call('/auth/reset-password', null, 'POST', { ...reset, code: next.recoveryCode }, 400);
+    } finally { delete process.env.RESEND_API_KEY; delete process.env.PASSWORD_RESET_FROM; }
   });
   const password = 'integration-password-only';
   async function customer(email) {

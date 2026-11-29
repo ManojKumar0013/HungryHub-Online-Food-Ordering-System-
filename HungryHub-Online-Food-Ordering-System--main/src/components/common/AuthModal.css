@@ -67,3 +67,7 @@
 @media (prefers-reduced-motion: reduce) {
   .account-fields, .account-cover { transition: none; }
 }
+.account-link { justify-self: start; color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; padding: .25rem 0; }
+.account-backup { display: grid; gap: 1.25rem; }
+.account-backup code { user-select: all; overflow-wrap: anywhere; font-size: 1.1rem; line-height: 1.7; padding: 1rem; border: 1px solid #ab9b8e; border-radius: .65rem; }
+.account-fields [role=status] { font-size: .9rem; }
