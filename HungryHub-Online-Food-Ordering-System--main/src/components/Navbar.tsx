@@ -98,10 +98,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             {currentRole === 'customer' && (
               <button
                 onClick={() => setShowLocationModal(true)}
-                className="hidden lg:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold transition-colors border border-zinc-200 dark:border-zinc-700"
+                aria-label={`Browse location: ${selectedLocation}`}
+                className="flex items-center gap-2 px-2 sm:px-3.5 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold transition-colors border border-zinc-200 dark:border-zinc-700"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#FF6B00]" />
-                <span>{selectedLocation}</span>
+                <span className="hidden sm:inline">{selectedLocation}</span>
                 <ChevronDown className="w-3 h-3 text-zinc-400" />
               </button>
             )}
@@ -195,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {showLocationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-zinc-200 dark:border-zinc-800">
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1">Select Delivery Location</h3>
+            <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1">Browse by location</h3>
             <p className="text-xs text-zinc-500 mb-4">Choose a city to see its restaurants</p>
             <div className="space-y-2 mb-6">
               {locations.map((loc) => (
