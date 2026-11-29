@@ -39,6 +39,8 @@ import { ToastContainer, ToastMessage } from './components/common/Toast';
 
 import { Star, ShieldCheck, Database, X, Tag, ShieldAlert, KeyRound, UserPlus } from 'lucide-react';
 
+const allLocations = 'All locations';
+
 export default function App() {
   // Theme & App State
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -46,6 +48,8 @@ export default function App() {
 
   const [activeCustomerTab, setActiveCustomerTab] = useState<string>('home');
   const [isLoading, setIsLoading] = useState(true);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [failedCollections, setFailedCollections] = useState<string[]>([]);
 
   // Data Collections — now loaded from the Postgres-backed API instead of mockData.ts
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -68,7 +72,7 @@ export default function App() {
   // Filters & Selected State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedLocation, setSelectedLocation] = useState('Hyderabad');
+  const [chosenLocation, setChosenLocation] = useState<string | null>(null);
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
 
   // Cart (kept purely client-side until checkout — see database/schema.sql notes on CART/CART_ITEM)
@@ -103,31 +107,27 @@ export default function App() {
   // Initial data load from the API (replaces the old INITIAL_* imports)
   // ------------------------------------------------------------------
   useEffect(() => {
-    (async () => {
+    let active = true;
+    setFailedCollections([]);
+    async function load<T>(name: string, request: Promise<T>, apply: (data: T) => void) {
       try {
-        const [restaurantData, foodData, couponData, categoryData, reviewData] =
-          await Promise.all([
-            api.getRestaurants(),
-            api.getFoodItems(),
-            api.getCoupons(),
-            api.getCategories(),
-            api.getReviews(),
-
-          ]);
-        setRestaurants(restaurantData);
-        setFoodItems(foodData);
-        setCoupons(couponData);
-        if (categoryData.length) setCategories(categoryData);
-        setReviews(reviewData);
-
-      } catch (err) {
-        console.error('Failed to load data from API', err);
-        addToast('Could not reach the HungryHub API — is the backend running?', 'error');
-      } finally {
-        setIsLoading(false);
+        const data = await request;
+        if (active) apply(data);
+      } catch {
+        if (active) setFailedCollections(previous => [...previous, name]);
       }
-    })();
-  }, []);
+    }
+    void Promise.all([
+      load('restaurants', api.getRestaurants(), setRestaurants),
+      load('dishes', api.getFoodItems(), setFoodItems),
+    ]).then(() => { if (active) setIsLoading(false); });
+    void load('offers', api.getCoupons(), setCoupons);
+    void load('categories', api.getCategories(), data => {
+      if (data.length) setCategories(data);
+    });
+    void load('reviews', api.getReviews(), setReviews);
+    return () => { active = false; };
+  }, [catalogAttempt]);
 
   function enter(profile:UserProfile) {
     setCurrentRole(profile.role);
@@ -386,9 +386,14 @@ export default function App() {
   };
 
   // Filtered lists
-  const city = selectedLocation.split(',').at(-1)?.trim();
-  const localizedRestaurants = restaurants.filter(r=>r.city === city);
-  const cities = [...new Set<string>(restaurants.map(r=>r.city).filter((city):city is string=>!!city))];
+  const cities = [...new Set<string>(restaurants.map(r => r.city?.trim()).filter((city): city is string => !!city))];
+  const defaultLocation = restaurants.every(r => r.city?.trim()) && cities.includes('Hyderabad')
+    ? 'Hyderabad' : allLocations;
+  const selectedLocation = chosenLocation && (chosenLocation === allLocations || cities.includes(chosenLocation))
+    ? chosenLocation : defaultLocation;
+  const localizedRestaurants = selectedLocation === allLocations
+    ? restaurants
+    : restaurants.filter(r => r.city?.trim() === selectedLocation);
   const cartRestaurant = restaurants.find(r=>r.id === cartItems[0]?.food.restaurantId);
   const filteredFoodList = foodItems.filter((f) => {
     if (!localizedRestaurants.some(r=>r.id === f.restaurantId)) return false;
@@ -439,9 +444,9 @@ export default function App() {
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        locations={cities}
+        locations={[allLocations, ...cities]}
         selectedLocation={selectedLocation}
-        onSelectLocation={value=>{setSelectedLocation(value);setSelectedRestaurant(null);}}
+        onSelectLocation={value=>{setChosenLocation(value);setSelectedRestaurant(null);}}
         user={user}
         onLogout={logout}
         activeCustomerTab={activeCustomerTab}
@@ -454,6 +459,14 @@ export default function App() {
 
       {/* Main Content Area based on Module Role */}
       <main className="flex-1 pb-16">
+        {failedCollections.length > 0 && (
+          <div role="status" className="max-w-7xl mx-auto px-4 py-3 text-sm">
+            Couldn’t load {failedCollections.join(', ')}.{' '}
+            <button className="font-semibold underline" onClick={() => setCatalogAttempt(attempt => attempt + 1)}>
+              Retry
+            </button>
+          </div>
+        )}
         {/* MODULE 1: CUSTOMER MODULE */}
         {currentRole === 'customer' && (
           <>
@@ -560,7 +573,7 @@ export default function App() {
                   <div className="flex items-end justify-between mb-6">
                     <div>
                       <h2 className="font-display font-bold text-2xl sm:text-3xl text-zinc-900 dark:text-zinc-100">
-                        Popular Near You
+                        {selectedLocation === allLocations ? 'Popular Restaurants' : 'Popular Near You'}
                       </h2>
                       <p className="text-xs sm:text-sm text-zinc-500 mt-1">
                         Hand-picked selections from India's top Biryani hubs & kitchens.
@@ -569,6 +582,9 @@ export default function App() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {!filteredRestaurants.length && !failedCollections.includes('restaurants') && (
+                      <p className="text-sm text-zinc-500">No restaurants match this location and search.</p>
+                    )}
                     {filteredRestaurants.map((rest) => (
                       <RestaurantCard
                         key={rest.id}
@@ -599,6 +615,9 @@ export default function App() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                      {!filteredFoodList.length && !failedCollections.includes('restaurants') && !failedCollections.includes('dishes') && (
+                        <p className="text-sm text-zinc-500">No dishes match these filters.</p>
+                      )}
                       {filteredFoodList.map((food) => (
                         <FoodCard
                           key={food.id}
