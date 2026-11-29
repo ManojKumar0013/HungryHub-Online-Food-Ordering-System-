@@ -1,4 +1,5 @@
 import { enrollBackup, issueTemporaryCode, resetPassword, sendResetEmail, validatePassword } from '../passwordRecovery.js';
+import { createPortalProfile, portalRoles, redeemInvitation } from '../portalAccounts.js';
 import bcrypt from 'bcryptjs';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { query, transaction } from '../db.js';
@@ -73,12 +74,18 @@ router.post('/login', limit, async (req, res) => {
     401,
     'Invalid email or password.',
   );
+  if (req.body.role !== undefined) {
+    check(portalRoles.get(req.body.role) === user.role, 403, 'This account belongs to a different portal. Select the portal you registered for.');
+  }
   res.set('Cache-Control', 'no-store').json(await session(user, req.body.includeRecoveryCode === true));
 });
 
 router.post('/register', limit, async (req, res) => {
   const { name, email, password, phone, role = 'customer' } = req.body;
-  check(role === 'customer', 403, 'Business accounts are provisioned by the operator.');
+  check(portalRoles.has(role), 400, 'Choose a valid portal.');
+  if (role !== 'customer') {
+    check(typeof req.body.invitation === 'string' && /^[A-Za-z0-9_-]{32}$/.test(req.body.invitation), 403, 'Enter the invitation issued for this account.');
+  }
   check(typeof name === 'string' && name.trim() && name.length <= 80, 400, 'Enter your name.');
   check(
     typeof email === 'string' && email.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()),
@@ -89,18 +96,20 @@ router.post('/register', limit, async (req, res) => {
   check(
     typeof phone === 'string' && /^\+?[\d ()-]{10,20}$/.test(phone),
     400,
-    'Enter a delivery contact number.',
+    'Enter a contact phone number.',
   );
   const hash = await bcrypt.hash(password, 12);
   const user = await transaction(async (client) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const restaurantId = role === 'customer' ? null : await redeemInvitation(client, req.body.invitation, role, normalizedEmail);
     const {
       rows: [user],
     } = await client.query(
-      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'Customer') ON CONFLICT DO NOTHING RETURNING user_id,session_version",
-      [name.trim(), email.trim().toLowerCase(), phone, hash],
+      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING user_id,session_version",
+      [name.trim(), normalizedEmail, phone, hash, portalRoles.get(role)],
     );
     check(user, 409, 'An account already uses this email.');
-    await client.query('INSERT INTO customer(user_id) VALUES ($1)', [user.user_id]);
+    await createPortalProfile(client, role, user.user_id, restaurantId, req.body);
     return user;
   });
   res.status(201).set('Cache-Control', 'no-store').json(await session(user, req.body.includeRecoveryCode === true));

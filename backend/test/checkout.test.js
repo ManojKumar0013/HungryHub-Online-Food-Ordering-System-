@@ -33,6 +33,7 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
   t.after(() => pool.end());
   for (const name of [
     'schema.sql',
+    'migrations/006_portal_signup.sql',
     'seed.sql',
     'migrations/003_password_recovery.sql',
     'migrations/003_password_recovery.sql',
@@ -148,6 +149,42 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
     }
     assert.deepEqual(await call('/ready'), ready);
     await call('/orders/checkout', null, 'POST', {}, 401);
+  });
+  await t.test('signup stores portal details and sign-in checks the selected role', async () => {
+    const { issueInvitation } = await import('../src/portalAccounts.js');
+    const profiles = {
+      customer: { addressLine: 'Test Street', city: 'Pune', zipCode: '411001' },
+      staff: { designation: 'Line cook' },
+      driver: { serviceCity: 'Pune', vehicleType: 'Scooter', vehicleNumber: 'TEST-01' },
+      admin: { team: 'Support' },
+    };
+    for (const [role, details] of Object.entries(profiles)) {
+      const email = role + '@portal.test';
+      const password = 'portal-test-password';
+      const invitation = role === 'customer' ? undefined : await issueInvitation(pool, role, email, role === 'staff' ? 1 : undefined);
+      const body = { name: 'Test member', phone: '9000000000', role, email, password, invitation, ...details };
+      if (role === 'staff') {
+        await call('/auth/register', null, 'POST', { ...body, email: 'another@portal.test' }, 403);
+        await call('/auth/register', null, 'POST', { ...body, role: 'admin' }, 403);
+        await call('/auth/register', null, 'POST', { ...body, designation: '' }, 400);
+      }
+      const { user } = await call('/auth/register', null, 'POST', body, 201);
+      assert.equal(user.role, role);
+      const saved = await call('/auth/login', null, 'POST', { role, email, password });
+      assert.equal(saved.user.id, user.id);
+      await call('/auth/login', null, 'POST', { role: role === 'customer' ? 'admin' : 'customer', email, password }, 403);
+      if (invitation) await call('/auth/register', null, 'POST', body, 403);
+      if (role === 'customer') assert.equal(user.addresses[0].zipCode, details.zipCode);
+      if (role === 'staff') {
+        assert.equal(user.restaurantId, '1');
+        assert.equal((await pool.query('SELECT designation FROM staff WHERE user_id=$1', [user.id])).rows[0].designation, details.designation);
+      }
+      if (role === 'driver') {
+        assert.equal(user.serviceCity, details.serviceCity);
+        assert.equal((await pool.query('SELECT vehicle_number FROM delivery_partner WHERE user_id=$1', [user.id])).rows[0].vehicle_number, details.vehicleNumber);
+      }
+      if (role === 'admin') assert.equal((await pool.query('SELECT team FROM admin_user WHERE user_id=$1', [user.id])).rows[0].team, details.team);
+    }
   });
   await t.test('eight-character passwords and single-use recovery revoke existing sessions', async () => {
     const email = 'recover@example.test';

@@ -38,15 +38,17 @@ Run the migration before routing traffic to the upgraded API. If an older databa
 
 ## 3. Provide accounts for the four portals
 
-Customer signup is available on the website. To create business accounts, run the following commands in a private terminal configured for the target database. Replace the sample identities, phone numbers and staff restaurant ID. Each command prints the new account password once. Share it privately with that operator. The public demo password from earlier versions is disabled.
+Choose **Customer**, **Kitchen staff**, **Delivery partner**, or **Administrator** in the account dialog for either sign in or sign up. Existing accounts use their current email and password in their assigned portal.
+
+Customers can register directly with a delivery address. Business signup requires a one-time invitation. From `backend`, run the relevant command against the intended database and share the printed code privately with the recipient.
 
 ```sh
-npm run account:create -- Staff kitchen@example.com "Kitchen Operator" 9990000001 1
-npm run account:create -- DeliveryPartner rider@example.com "Delivery Rider" 9990000002
-npm run account:create -- Admin admin@example.com "Platform Admin" 9990000003
+npm run account:invite -- staff kitchen@example.com 1
+npm run account:invite -- driver rider@example.com
+npm run account:invite -- admin admin@example.com
 ```
 
-All four roles use the same sign-in form. The stored account role opens the corresponding portal. To cover an order, the rider selects the restaurant’s city and goes online.
+Each code expires after 48 hours and applies to one email and role. For kitchen staff, replace `1` with the assigned restaurant ID. The recipient supplies their kitchen position, delivery city and vehicle details, or administration team on the corresponding form. Operators can also continue to provision accounts directly with `npm run account:create`.
 
 ## 4. Enable Razorpay Checkout and webhooks
 
