@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, createHmac } from 'node:crypto';
+import { randomUUID, createHmac, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { dishPhotos, updateDishPhotos } from '../database/migrations/005_dish_photos.js';
 import { expandMenus } from '../database/migrations/004_expand_menus.js';
 import { addCityMenus } from '../database/migrations/002_city_menus.js';
 import bcrypt from 'bcryptjs';
@@ -76,6 +77,29 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
     const original = await pool.query("SELECT price FROM menu_item WHERE name='Puneri Misal Pav'");
     assert.equal(Number(original.rows[0].price), 123);
   });
+  await t.test('each catalog dish has its own image and staff photos survive migration', async () => {
+    const { transaction } = await import('../src/db.js');
+    const photosRoot = new URL('../../HungryHub-Online-Food-Ordering-System--main/public/', import.meta.url);
+    const hashes = new Set();
+    for (const { url } of dishPhotos) {
+      const bytes = await readFile(new URL(url.slice(1), photosRoot));
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', url);
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      assert.ok(!hashes.has(hash), 'Duplicate menu image: ' + url);
+      hashes.add(hash);
+    }
+
+    const custom = 'https://kitchen.example/ven-pongal.jpg';
+    await pool.query("UPDATE menu_item SET image_url=$1 WHERE name='Ven Pongal'", [custom]);
+    await transaction(updateDishPhotos);
+    await transaction(updateDishPhotos);
+    const { rows } = await pool.query('SELECT image_url FROM menu_item');
+    const catalogUrls = new Set(dishPhotos.map(p => p.url));
+    assert.ok(rows.some(r => r.image_url === custom));
+    assert.equal(new Set(rows.map(r => r.image_url)).size, rows.length);
+    assert.ok(rows.every(r => r.image_url === custom || catalogUrls.has(r.image_url)));
+  });
+
   const { app } = await import('../src/server.js');
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));

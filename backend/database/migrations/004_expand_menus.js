@@ -14,7 +14,7 @@ const dish = (isVeg, name, price, category, photo, minutes, ingredients, descrip
 const veg = (...args) => dish(true, ...args);
 const nonVeg = (...args) => dish(false, ...args);
 
-const menus = [
+export const menus = [
   { city: "Hyderabad", restaurant: "Bawarchi Biryani House", dishes: [
     nonVeg("Double Masala Egg Biryani", 225, biryani, "rice", 20, "Egg, Basmati rice, Mint", "Boiled eggs tucked into two layers of onion masala and dum rice."),
     veg("Bagara Baingan with Roomali Roti", 185, regional, "curry", 18, "Aubergine, Sesame, Peanut", "Baby aubergines in a nutty gravy with a soft roomali roti."),
