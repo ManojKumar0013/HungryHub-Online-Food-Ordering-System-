@@ -47,11 +47,12 @@ export function resetPassword(email: string, code: string, password: string) {
   return request<void>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, password }) });
 }
 
-export async function login(email: string, password: string): Promise<AuthSession> {
+export async function login(email: string, password: string, role?: UserRole): Promise<AuthSession> {
   const data = await request<AuthSession>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password, includeRecoveryCode: true }),
+    body: JSON.stringify({ email, password, role, includeRecoveryCode: true }),
   });
+  if (role && data.user.role !== role) throw new Error('Select the portal for this account.');
   localStorage.setItem('hungryhub_token', data.token);
   return data;
 }
@@ -62,6 +63,9 @@ export interface RegisterInput {
   phone?: string;
   password: string;
   role: UserRole;
+  invitation?: string;
+  serviceCity?: string;
+  team?: string;
   stationId?: string;
   designation?: string;
   restaurantId?: number;

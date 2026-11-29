@@ -21,6 +21,7 @@ try {
     await addCityMenus(client);
     await expandMenus(client);
     await updateDishPhotos(client);
+    await client.query(await sql('migrations/006_portal_signup.sql'));
     await client.query(await sql("migrations/003_password_recovery.sql"));
   });
   console.log('HungryHub schema is ready.');

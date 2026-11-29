@@ -27,8 +27,8 @@
 .account-fields > p { margin: .55rem 0 1.5rem; color: var(--muted); font-size: .93rem; }
 .account-fields form { display: grid; gap: .8rem; }
 .account-fields label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 650; }
-.account-fields input { min-width: 0; width: 100%; border: 1px solid #ab9b8e; border-radius: .65rem; background: Canvas; color: CanvasText; padding: .65rem .85rem; font-size: 1rem; }
-.account-dialog :is(input, button):focus-visible { outline: 3px solid #e97229; outline-offset: 2px; }
+.account-fields :is(input, select) { min-width: 0; width: 100%; border: 1px solid #ab9b8e; border-radius: .65rem; background: Canvas; color: CanvasText; padding: .65rem .85rem; font-size: 1rem; }
+.account-dialog :is(input, select, button):focus-visible { outline: 3px solid #e97229; outline-offset: 2px; }
 .account-fields small { color: var(--muted); font-size: .78rem; }
 .account-fields [role=alert] { color: #a42b24; font-size: .875rem; }
 .dark .account-fields [role=alert] { color: #ffb9af; }
@@ -71,3 +71,25 @@
 .account-backup { display: grid; gap: 1.25rem; }
 .account-backup code { user-select: all; overflow-wrap: anywhere; font-size: 1.1rem; line-height: 1.7; padding: 1rem; border: 1px solid #ab9b8e; border-radius: .65rem; }
 .account-fields [role=status] { font-size: .9rem; }
+
+.account-header { position: relative; min-height: 3.6rem; padding: 1rem 3.75rem 1rem 1.4rem; }
+.account-portals legend { color: var(--muted); font-size: .8rem; font-weight: 700; margin-bottom: .5rem; }
+.account-portals > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.account-portals button { display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .4rem; border: 1px solid #ab9b8e; border-radius: .7rem; font-size: .85rem; font-weight: 650; }
+.account-portals button[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.account-portals svg { flex-shrink: 0; }
+@media (max-width: 660px) {
+  .account-header { padding: 1rem 1.4rem .4rem; }
+  .account-portals legend { padding-right: 2.5rem; }
+  .account-portals > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-close { top: .1rem; right: .6rem; }
+  .account-fields { padding-top: 1.25rem; }
+}
+
+.account-mobile-modes { display: none; }
+@media (max-width: 660px) {
+  .account-mobile-modes { display: flex; gap: .5rem; margin-top: .65rem; }
+  .account-mobile-modes button { flex: 1; min-height: 2.5rem; border-bottom: 2px solid transparent; }
+  .account-mobile-modes button[aria-pressed=true] { font-weight: 700; border-color: currentColor; }
+  .account-dialog:is([data-mode=login], [data-mode=signup]) .account-cover { display: none; }
+}
