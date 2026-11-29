@@ -1,0 +1,26 @@
+.truck-confirm {display:grid;place-items:center;overflow:hidden;perspective:520px;margin:8px 0 18px;height:78px}
+.truck-surface {width:min(240px,90%);height:50px;position:relative;transform-style:preserve-3d;background:linear-gradient(140deg,#343746,#20232e);color:white;border-radius:14px;box-shadow:0 6px 12px #15172835}
+.truck-start,.truck-finish {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:700;backface-visibility:hidden}
+.confirmed .truck-surface{animation:hh-flip 3.5s ease-in-out both}
+.truck-confirm:not(.confirmed) .truck-finish,.truck-confirm:not(.confirmed) .truck-street{display:none}
+.truck-surface:not(:disabled){cursor:pointer}.truck-surface:focus-visible{outline:3px solid #c25a12;outline-offset:3px}
+.confirmed .truck-start {animation:hh-label-out 3.5s both}.truck-finish {animation:hh-label-in 3.5s both}.truck-finish svg{color:#76e9a6}
+.truck-street {position:absolute;bottom:100%;left:0;width:100%;height:6px;background:#54586b;border-radius:3px;transform-origin:center bottom;transform:rotateX(90deg);transform-style:preserve-3d}
+.truck-street::before {content:'';position:absolute;inset:2px 0;background:repeating-linear-gradient(90deg,#e0d5ba 0 9px,transparent 9px 24px)}
+.truck-vehicle {position:absolute;bottom:5px;left:0;width:78px;height:38px;animation:hh-travel 3.5s both;transform-origin:center bottom}
+.truck-vehicle::after {content:'';position:absolute;bottom:4px;left:1px;width:77px;height:4px;background:#20232c;border-radius:2px}
+.truck-cargo {position:absolute;left:8px;bottom:8px;width:46px;height:28px;background:linear-gradient(90deg,#823919 0 12%,#df620e 13%,#ff8f39 70%,#e96b23);border:1px solid #ac4e23;border-radius:3px 3px 0 0;box-shadow:inset 0 2px #ffc599}
+.truck-cargo::after {content:'HH';position:absolute;inset:4px 0;text-align:center;font:bold italic 13px/18px system-ui;color:#fff7e6}
+.truck-cab {position:absolute;bottom:7px;left:54px;width:23px;height:23px;clip-path:polygon(0 0,48% 0,76% 48%,100% 60%,100% 100%,0 100%);background:linear-gradient(120deg,#fff3d8,#e1c8a3);border-bottom:3px solid #b99879}
+.truck-cab::before {content:'';position:absolute;left:3px;top:3px;width:12px;height:9px;background:linear-gradient(130deg,#334553 45%,#6c8490 46%);clip-path:polygon(0 0,52% 0,100% 100%,0 100%)}
+.truck-cab::after {content:'';position:absolute;right:0;bottom:2px;width:4px;height:3px;background:#fff5a5}
+.truck-tyre {z-index:2;position:absolute;bottom:0;width:12px;height:12px;border:3px solid #242630;border-radius:50%;background:conic-gradient(#aaaeb4,#646c78,#d5d8d9,#737986);animation:hh-roll 3.5s both}
+.truck-tyre.rear{left:15px}.truck-tyre.front{left:59px}
+.truck-box {position:absolute;bottom:9px;left:6px;width:15px;height:15px;border:1px solid #996a32;border-radius:2px;background:linear-gradient(90deg,#dbab67 38%,#f8ddb0 38% 57%,#c79759 58%);animation:hh-pack 3.5s both}
+@keyframes hh-flip {0%,7%,100%{transform:rotateX(0)}22%,80%{transform:rotateX(-90deg);border-radius:6px}}
+@keyframes hh-travel {0%,38%{transform:translateX(36px)}42%{transform:translateX(36px) scaleY(.94)}48%{transform:translateX(37px)}64%{transform:translateX(85px)}69%{transform:translateX(81px)}84%,100%{transform:translateX(245px);opacity:0}79%{opacity:1}}
+@keyframes hh-pack {0%,15%{transform:translate(-30px,-10px) scale(.55);opacity:0}22%{transform:translate(-26px,-8px);opacity:1}39%,100%{transform:translate(12px,0);opacity:1}}
+@keyframes hh-roll {40%{transform:rotate(0)}85%,100%{transform:rotate(650deg)}}
+@keyframes hh-label-out {0%,7%{opacity:1}16%,100%{opacity:0}}
+@keyframes hh-label-in {0%,84%{opacity:0}97%,100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.truck-confirm *{animation:none!important}.truck-confirm.confirmed .truck-start,.truck-confirm .truck-street{display:none}.truck-finish{opacity:1}}

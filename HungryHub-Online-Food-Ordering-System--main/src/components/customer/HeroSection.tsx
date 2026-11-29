@@ -31,18 +31,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
         {/* Content */}
         <div className="relative h-full flex flex-col justify-center px-6 sm:px-12 md:px-16 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-amber-300 text-xs font-semibold mb-4 border border-white/20 w-fit">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Authentic Biryani & Express 30-Min Delivery</span>
-          </div>
-
           <h1 className="font-display font-extrabold text-4xl sm:text-5xl md:text-6xl text-white tracking-tight leading-[1.15] mb-4">
-            India's Favorite <br />
-            <span className="text-[#FF6B00] drop-shadow-md">Hyderabadi Biryani.</span>
+            What’s cooking <br />
+            <span className="text-[#FF6B00] drop-shadow-md">{selectedLocation === 'All locations' ? 'across India?' : 'in ' + selectedLocation + '?'} </span>
           </h1>
 
           <p className="text-zinc-200 text-base sm:text-lg mb-8 max-w-xl font-normal leading-relaxed">
-            Experience India's most loved Dum Biryanis from iconic restaurants like Bawarchi, Paradise, Meghana & Pista House delivered fresh to your doorstep.
+            Browse local kitchens and choose what to order.
           </p>
 
           {/* Search Bar Bar Container */}
@@ -53,7 +48,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search for Biryani, Butter Chicken, Tandoori, Kebabs..."
+                placeholder="Search dishes or restaurants"
                 className="w-full bg-transparent border-none focus:outline-none text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-sm font-medium"
               />
 

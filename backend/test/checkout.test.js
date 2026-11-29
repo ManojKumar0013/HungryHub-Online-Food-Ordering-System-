@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { addCityMenus } from '../database/migrations/002_city_menus.js';
 import bcrypt from 'bcryptjs';
 
 // Use an isolated schema on a disposable test database. All HTTP traffic to
@@ -36,6 +37,21 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
   ]) {
     await pool.query(await readFile(new URL('../database/' + name, import.meta.url), 'utf8'));
   }
+  await t.test('city menus cover every seeded kitchen and preserve edits on repeat deployment', async () => {
+    const { transaction } = await import('../src/db.js');
+    await transaction(addCityMenus);
+    const counts = await pool.query(
+      'SELECT r.city, r.restaurant_id, count(m.item_id)::int AS dishes FROM restaurant r LEFT JOIN menu_item m USING(restaurant_id) GROUP BY r.restaurant_id',
+    );
+    assert.equal(new Set(counts.rows.map(r => r.city)).size, 7);
+    assert.equal(counts.rowCount, 16);
+    assert.ok(counts.rows.every(r => r.dishes >= 3));
+    await pool.query("UPDATE menu_item SET price=123 WHERE name='Puneri Misal Pav'");
+    await transaction(addCityMenus);
+    const item = await pool.query("SELECT price FROM menu_item WHERE name='Puneri Misal Pav'");
+    assert.equal(item.rowCount, 1);
+    assert.equal(Number(item.rows[0].price), 123);
+  });
   const { app } = await import('../src/server.js');
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));

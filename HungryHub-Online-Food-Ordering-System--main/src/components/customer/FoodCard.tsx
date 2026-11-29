@@ -26,7 +26,7 @@ export const FoodCard: React.FC<FoodCardProps> = ({
           className="relative aspect-square sm:aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
         >
           <img
-            src={food.image}
+            loading="lazy" src={food.image}
             alt={food.name}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
           />

@@ -107,12 +107,3 @@ h1, h2, h3, h4, h5, h6 {
 .hh-sheet button:disabled {opacity:.6;}
 .hh-sheet [role=alert] {color:#a52328;}
 .dark .hh-sheet [role=alert] {color:#ffaaaa;}
-.hh-road {height:4rem;position:relative;background:#25302c;overflow:hidden;border-radius:1rem;margin:1rem 0;color:white;}
-.hh-road svg {position:absolute;top:1rem;}
-.hh-truck {width:2.7rem;height:2.7rem;left:48%;animation:hh-drive 2s ease-in-out both;}
-.hh-parcel {left:32%;color:#ffb766;animation:hh-load 1.2s ease-in both;}
-.hh-tick {left:46%;color:#99efb4;animation:hh-confirm 2.3s ease both;width:2rem;height:2rem;}
-@keyframes hh-drive {0%{transform:translateX(240%)} 32%,57%{transform:translateX(0)} 100%{transform:translateX(550%)}}
-@keyframes hh-load {0%,65%{opacity:1;transform:translateX(0)} 100%{opacity:0;transform:translateX(260%)}}
-@keyframes hh-confirm {0%,78%{opacity:0} 100%{opacity:1}}
-@media(prefers-reduced-motion:reduce){.hh-road .hh-truck,.hh-road .hh-parcel{display:none}.hh-road .hh-tick{animation:none}}

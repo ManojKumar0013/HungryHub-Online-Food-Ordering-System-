@@ -1,3 +1,4 @@
+import { CityPicker } from './CityPicker';
 import React, { useState } from 'react';
 import { UserRole } from '../types';
 import { ShoppingBag, Search, MapPin, Moon, Sun, User as UserIcon, Heart, LogOut, ChevronDown, Bell } from 'lucide-react';
@@ -11,7 +12,7 @@ interface NavbarProps {
   onToggleDarkMode: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  locations:string[];
+  locations: { name: string; count: number }[];
   selectedLocation: string;
   onSelectLocation: (loc: string) => void;
   user: { name: string; email: string } | null;
@@ -42,18 +43,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40 w-full glass-panel border-b border-zinc-200/60 dark:border-zinc-800/80 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-1 md:gap-4">
           {/* Logo & Brand */}
           <div className="flex items-center gap-6">
             <button
               onClick={() => setActiveCustomerTab('home')}
               className="flex items-center gap-2 group text-left"
             >
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#FF6B00] to-[#FF9233] flex items-center justify-center text-white font-black text-xl shadow-md shadow-[#FF6B00]/20 group-hover:scale-105 transition-transform">
+              <div className="hidden min-[480px]:flex w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#FF6B00] to-[#FF9233] items-center justify-center text-white font-black text-xl shadow-md shadow-[#FF6B00]/20 group-hover:scale-105 transition-transform">
                 H
               </div>
               <div>
-                <span className="font-display font-bold text-2xl tracking-tight">
+                <span className="font-display font-bold text-lg sm:text-2xl tracking-tight">
                   <span className="text-zinc-900 dark:text-zinc-100 group-hover:text-[#FF6B00] transition-colors">
                     Hungry
                   </span>
@@ -66,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Navigation Links (Customer View) */}
             {currentRole === 'customer' && (
-              <nav className="hidden md:flex items-center gap-1 font-medium text-sm">
+              <nav className="hidden lg:flex items-center gap-1 font-medium text-sm">
                 {[
                   { id: 'home', label: 'Browse' },
                   { id: 'restaurants', label: 'Restaurants' },
@@ -93,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Location Picker & Quick Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             {/* Location Pill */}
             {currentRole === 'customer' && (
               <button
@@ -121,7 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 aria-label="Open cart"
                 onClick={onOpenCart}
-                className="relative flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#FF6B00] text-white font-semibold text-sm hover:bg-[#e05e00] active:scale-95 transition-all shadow-md shadow-[#FF6B00]/25"
+                className="relative flex items-center gap-1 px-2 sm:px-4 py-2.5 rounded-2xl bg-[#FF6B00] text-white font-semibold text-sm hover:bg-[#e05e00] active:scale-95 transition-all shadow-md shadow-[#FF6B00]/25"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span className="hidden sm:inline">Cart</span>
@@ -146,7 +147,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="hidden sm:inline text-xs font-bold text-zinc-800 dark:text-zinc-200">
                     {user.name.split(' ')[0]}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                  <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-zinc-400" />
                 </button>
 
                 {showProfileMenu && (
@@ -187,48 +188,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
         </div>
-        {currentRole==='customer' && <nav aria-label="Mobile navigation" className="md:hidden flex justify-around py-2 text-xs font-bold border-t border-zinc-200">
+        {currentRole==='customer' && <nav aria-label="Mobile navigation" className="lg:hidden flex justify-around py-2 text-xs font-bold border-t border-zinc-200">
           {[['home','Browse'],['restaurants','Restaurants'],['offers','Offers'],['orders','My orders']].map(([tab,label])=><button key={tab} onClick={()=>setActiveCustomerTab(tab)}>{label}</button>)}
         </nav>}
       </header>
 
-      {/* Location Selection Modal */}
-      {showLocationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-zinc-200 dark:border-zinc-800">
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1">Browse by location</h3>
-            <p className="text-xs text-zinc-500 mb-4">Choose a city to see its restaurants</p>
-            <div className="space-y-2 mb-6">
-              {locations.map((loc) => (
-                <button
-                  key={loc}
-                  onClick={() => {
-                    onSelectLocation(loc);
-                    setShowLocationModal(false);
-                  }}
-                  className={`w-full text-left p-3 rounded-2xl text-xs font-medium flex items-center justify-between transition-colors ${
-                    selectedLocation === loc
-                      ? 'bg-[#FF6B00]/10 text-[#FF6B00] border border-[#FF6B00]/30 font-bold'
-                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#FF6B00]" />
-                    <span>{loc}</span>
-                  </div>
-                  {selectedLocation === loc && <span className="text-xs text-[#FF6B00]">Selected</span>}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowLocationModal(false)}
-              className="w-full py-2.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-semibold text-xs"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      {showLocationModal && <CityPicker locations={locations} selected={selectedLocation}
+        onSelect={onSelectLocation} onClose={() => setShowLocationModal(false)}/>}
     </>
   );
 };

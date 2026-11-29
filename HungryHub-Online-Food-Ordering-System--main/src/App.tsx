@@ -444,9 +444,11 @@ export default function App() {
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        locations={[allLocations, ...cities]}
+        locations={[{ name: allLocations, count: restaurants.length }, ...cities.sort().map(name => ({
+          name, count: restaurants.filter(r => r.city?.trim() === name).length,
+        }))]}
         selectedLocation={selectedLocation}
-        onSelectLocation={value=>{setChosenLocation(value);setSelectedRestaurant(null);}}
+        onSelectLocation={value=>{setChosenLocation(value);setSelectedRestaurant(null);setSelectedCategory('All');setSearchQuery('');}}
         user={user}
         onLogout={logout}
         activeCustomerTab={activeCustomerTab}
@@ -499,7 +501,6 @@ export default function App() {
             ) : activeCustomerTab === 'orders' ? (
               <OrdersView
                 orders={orders}
-                selectedLocation={selectedLocation}
                 onOpenOrderTracking={(ord) => setSelectedOrderForTracking(ord)}
                 onReorder={handleReorder}
               />
@@ -576,7 +577,7 @@ export default function App() {
                         {selectedLocation === allLocations ? 'Popular Restaurants' : 'Popular Near You'}
                       </h2>
                       <p className="text-xs sm:text-sm text-zinc-500 mt-1">
-                        Hand-picked selections from India's top Biryani hubs & kitchens.
+                        {selectedLocation === allLocations ? 'Browse kitchens across all cities.' : 'Restaurants in ' + selectedLocation + '.'}
                       </p>
                     </div>
                   </div>
@@ -606,10 +607,10 @@ export default function App() {
                     <div className="flex items-end justify-between">
                       <div>
                         <h2 className="font-display font-bold text-2xl sm:text-3xl text-zinc-900 dark:text-zinc-100">
-                          Top Biryanis & Trending Dishes
+                          Explore the menu
                         </h2>
                         <p className="text-xs sm:text-sm text-zinc-500 mt-1">
-                          Most requested plates this week in your neighborhood.
+                          Choose a dish to see its ingredients, options and price.
                         </p>
                       </div>
                     </div>
