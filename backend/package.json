@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "start:render": "npm run db:migrate && npm start",
     "db:setup": "node src/scripts/setupDb.js --init",
     "db:migrate": "node src/scripts/setupDb.js",
     "account:create": "node src/scripts/provision.js",

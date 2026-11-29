@@ -18,6 +18,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...(options.headers || {}),
     },
   });
+  const checkoutRoute = path === '/orders/verify' || path === '/orders/checkout' || path.startsWith('/orders/checkout/');
+  if (checkoutRoute && !res.headers.get('content-type')?.includes('application/json') &&
+      (res.status === 404 || res.ok)) {
+    throw new Error('The HungryHub checkout API is unavailable on this server. Please try again after the backend update.');
+  }
   if (!res.ok) {
     if (res.status === 401 && token && !path.startsWith('/auth/login') && token === localStorage.getItem('hungryhub_token')) {
       localStorage.removeItem('hungryhub_token');
@@ -106,7 +111,7 @@ export interface Session {
 export interface PaymentProof {
   razorpay_order_id:string; razorpay_payment_id:string; razorpay_signature:string;
 }
-export const checkout = (input:CheckoutInput) => request<Session>('/orders', {method:'POST',body:JSON.stringify(input)});
+export const checkout = (input:CheckoutInput) => request<Session>('/orders/checkout', {method:'POST',body:JSON.stringify(input)});
 export const verifyPayment = (proof:PaymentProof) => request<Session>('/orders/verify',{method:'POST',body:JSON.stringify(proof)});
 export const checkoutStatus = (key:string) => request<Pick<Session,'orderId'|'confirmed'>>('/orders/checkout/' + key);
 

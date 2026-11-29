@@ -69,7 +69,8 @@ router.get('/:id', authorize(), async (req, res) => {
   check(order, 404, 'Order not found.');
   res.json(order);
 });
-router.post('/', authorize('Customer'), async (req, res) => {
+// Keep the PR #2 client working during a rolling frontend deployment.
+router.post(['/', '/checkout'], authorize('Customer'), async (req, res) => {
   res.json(await startCheckout(req.user.user_id, req.body));
 });
 router.post('/verify', authorize('Customer'), async (req, res) => {
