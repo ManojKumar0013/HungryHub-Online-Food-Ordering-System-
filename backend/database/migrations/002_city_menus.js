@@ -1,3 +1,5 @@
+import { catalogImage as image } from '../catalogImages.js';
+
 // Add the regional sample catalog once. The caller holds the schema lock and transaction.
 // Existing kitchens are matched by city and name, never by a seed's serial ID.
 const biryani = 'Biryani (Most Popular)';
@@ -7,17 +9,6 @@ const sweets = 'Desserts & Drinks';
 const street = 'Street Food';
 const regional = 'Regional Meals';
 
-const photos = {
-  rice: '1563379091339-03b21ab4a4f8',
-  curry: '1585937421612-70a008356fbe',
-  grill: '1599487488170-d11ec9c172f0',
-  snack: '1601050690597-df0568f70950',
-  dosa: '1668236543090-82eba5ee5976',
-  coffee: '1509042239860-f550ce710b93',
-  dessert: '1488477181946-6428a0291777',
-  pizza: '1513104890138-7c749659a591',
-};
-const image = (kind) => 'https://images.unsplash.com/photo-' + photos[kind] + '?auto=format&fit=crop&w=800&q=80';
 const dish = (name, category, price, isVeg, photo, description) => ({ name, category, price, isVeg, photo, description });
 const existing = (city, name, dishes) => ({ city, name, dishes });
 const kitchen = (city, name, area, cuisine, price, photo, dishes) => ({ city, name, area, cuisine, price, photo, dishes });

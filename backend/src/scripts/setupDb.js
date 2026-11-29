@@ -1,3 +1,4 @@
+import { expandMenus } from '../../database/migrations/004_expand_menus.js';
 import { addCityMenus } from '../../database/migrations/002_city_menus.js';
 import { readFile } from 'node:fs/promises';
 import { pool, transaction } from '../db.js';
@@ -17,6 +18,7 @@ try {
     }
     await client.query(await sql('migrations/001_checkout.sql'));
     await addCityMenus(client);
+    await expandMenus(client);
     await client.query(await sql("migrations/003_password_recovery.sql"));
   });
   console.log('HungryHub schema is ready.');

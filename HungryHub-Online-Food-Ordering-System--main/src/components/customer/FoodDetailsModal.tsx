@@ -105,19 +105,19 @@ export const FoodDetailsModal: React.FC<FoodDetailsModalProps> = ({
           </div>
 
           {/* Nutrition & Prep Time */}
-          <div className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 text-center border border-zinc-200/50 dark:border-zinc-700/50">
-            <div>
+          <div className="grid grid-flow-col auto-cols-fr gap-3 p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 text-center border border-zinc-200/50 dark:border-zinc-700/50">
+            {food.calories != null && <div>
               <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Calories</p>
               <p className="font-display font-bold text-sm text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 mt-0.5">
-                <Flame className="w-3.5 h-3.5 text-amber-500" /> {food.calories || 650} kcal
+                <Flame className="w-3.5 h-3.5 text-amber-500" /> {food.calories} kcal
               </p>
-            </div>
-            <div>
+            </div>}
+            {food.protein && <div>
               <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Protein</p>
               <p className="font-display font-bold text-sm text-zinc-800 dark:text-zinc-200 mt-0.5">
-                {food.protein || '32g'}
+                {food.protein}
               </p>
-            </div>
+            </div>}
             <div>
               <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Prep Time</p>
               <p className="font-display font-bold text-sm text-zinc-800 dark:text-zinc-200 mt-0.5">
