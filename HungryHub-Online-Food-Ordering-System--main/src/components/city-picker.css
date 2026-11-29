@@ -1,0 +1,14 @@
+.city-dialog {max-width:31rem;padding:22px}
+.city-head,.city-search,.city-list button {display:flex;align-items:center}
+.city-head {justify-content:space-between;gap:10px}
+.city-head button {background:#8882;flex:none}
+.city-search {margin:16px 0 10px;padding:10px 13px;border:1px solid #9997;border-radius:12px;gap:9px}
+.city-search:focus-within {outline:2px solid #c1561b}
+.city-search input {flex:1;min-width:0;color:inherit;background:transparent;outline:0}
+.city-list {display:grid;gap:3px;max-height:min(55dvh,28rem);overflow:auto}
+.city-list > button {padding:10px 12px;text-align:left;gap:12px;border:1px solid transparent;border-radius:12px;width:100%}
+.city-list > button:hover {background:#8881}
+.city-list > button[aria-pressed=true] {background:#d8671212;border-color:#c56c36}
+.city-list > button > svg:first-child {color:#b5541d}.city-list > button > svg:last-child{margin-left:auto}
+.city-list small,.city-list strong {display:block}.city-list small{opacity:.72}
+.city-list p {padding:12px 0}.city-list p button{display:inline;text-decoration:underline}

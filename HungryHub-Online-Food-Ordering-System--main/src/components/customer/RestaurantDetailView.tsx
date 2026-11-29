@@ -77,7 +77,7 @@ export const RestaurantDetailView: React.FC<RestaurantDetailViewProps> = ({
                 {restaurant.cuisine[0]}
               </span>
               <span className="flex items-center gap-1 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {restaurant.rating} ({restaurant.reviewCount} Reviews)
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {restaurant.reviewCount ? restaurant.rating + ' (' + restaurant.reviewCount + ' reviews)' : 'New kitchen'}
               </span>
             </div>
 
@@ -96,19 +96,19 @@ export const RestaurantDetailView: React.FC<RestaurantDetailViewProps> = ({
               </div>
               <div className="flex items-center gap-1">
                 <MapPin className="w-4 h-4 text-[#FF6B00]" />
-                <span>{restaurant.distance}</span>
+                <span>{restaurant.distance || restaurant.city}</span>
               </div>
-              <div className="flex items-center gap-1">
+              {restaurant.phone && <div className="flex items-center gap-1">
                 <Phone className="w-4 h-4 text-[#FF6B00]" />
                 <span>{restaurant.phone}</span>
-              </div>
+              </div>}
             </div>
           </div>
 
           <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 text-center shrink-0">
             <span className="text-[10px] uppercase font-bold text-zinc-300 tracking-wider">Status</span>
-            <p className="font-display font-bold text-lg text-emerald-400 mt-0.5">Open Now</p>
-            <p className="text-[11px] text-zinc-300 mt-1">Closes at 11:00 PM</p>
+            <p className="font-display font-bold text-lg text-emerald-400 mt-0.5">{restaurant.isOpen ? 'Open now' : 'Closed'}</p>
+
           </div>
         </div>
       </div>
@@ -306,13 +306,11 @@ export const RestaurantDetailView: React.FC<RestaurantDetailViewProps> = ({
             About {restaurant.name}
           </h4>
           <p>
-            Renowned across India for culinary excellence, authentic dhandi dum techniques, hand-ground royal spices, and uncompromised quality delivered fresh daily.
+            {restaurant.cuisine.join(' · ')}{restaurant.tags.includes('Sample kitchen') && ' · Sample kitchen'}
           </p>
           <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
             <p><strong>Address:</strong> {restaurant.address}</p>
-            <p><strong>Phone:</strong> {restaurant.phone}</p>
-            <p><strong>FSSAI License:</strong> 10019022008819</p>
-            <p><strong>Safety Protocols:</strong> 100% Temperature checks, Sanitized Kitchen Workstations</p>
+            {restaurant.phone && <p><strong>Phone:</strong> {restaurant.phone}</p>}
           </div>
         </div>
       )}

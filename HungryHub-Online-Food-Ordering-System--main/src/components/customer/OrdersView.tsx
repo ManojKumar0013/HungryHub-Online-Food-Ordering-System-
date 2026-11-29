@@ -4,14 +4,12 @@ import { PackageCheck, Clock, MapPin, Truck, RotateCcw, ChevronRight, Phone, Shi
 
 interface OrdersViewProps {
   orders: Order[];
-  selectedLocation: string;
   onOpenOrderTracking: (order: Order) => void;
   onReorder: (order: Order) => void;
 }
 
 export const OrdersView: React.FC<OrdersViewProps> = ({
   orders,
-  selectedLocation,
   onOpenOrderTracking,
   onReorder,
 }) => {
@@ -27,10 +25,6 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       {/* Page Header */}
       <div className="p-6 sm:p-8 rounded-[32px] bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-zinc-800">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF6B00]/20 text-[#FF6B00] font-bold text-xs border border-[#FF6B00]/30 mb-2">
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Delivering to: {selectedLocation}</span>
-          </div>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl">My Food Orders</h1>
           <p className="text-zinc-400 text-sm mt-1">
             Track active live deliveries in real-time or reorder your favorite meals in 1-click.
@@ -154,7 +148,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       </p>
                     </div>
 
-                    {isActive && (
+                    {ord.status === 'Out for Delivery' && (
                       <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700 flex items-center justify-between">
                         <div>
                           <span className="text-[10px] text-zinc-400 font-bold uppercase">Delivery OTP</span>
@@ -162,7 +156,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         </div>
                         <div className="text-right">
                           <span className="text-[10px] text-zinc-400 font-bold uppercase">Agent</span>
-                          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">{ord.driverName || 'Alex Rivera'}</p>
+                          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">{ord.driverName || 'Awaiting rider details'}</p>
                         </div>
                       </div>
                     )}
@@ -171,10 +165,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
                 {/* Footer Action buttons */}
                 <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+                  {isActive && ord.estimatedDeliveryTime && <div className="flex items-center gap-2 text-xs text-zinc-500">
                     <Clock className="w-4 h-4 text-zinc-400" />
-                    <span>Estimated time: {ord.estimatedDeliveryTime || '25 mins'}</span>
-                  </div>
+                    <span>Restaurant estimate · {ord.estimatedDeliveryTime}</span>
+                  </div>}
 
                   <div className="flex items-center gap-3">
                     {isActive ? (
@@ -183,17 +177,17 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         className="px-5 py-2.5 rounded-2xl bg-[#FF6B00] hover:bg-[#e05e00] text-white font-bold text-xs shadow-md flex items-center gap-2 transition-all"
                       >
                         <Truck className="w-4 h-4" />
-                        <span>Live GPS Order Map</span>
+                        <span>Track order</span>
                         <ChevronRight className="w-4 h-4" />
                       </button>
                     ) : (
-                      <button
+                      <><button className="text-sm font-semibold" onClick={() => onOpenOrderTracking(ord)}>View receipt</button><button
                         onClick={() => onReorder(ord)}
                         className="px-5 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-zinc-200 font-bold text-xs shadow-md flex items-center gap-2 transition-all"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Reorder Same Meal</span>
-                      </button>
+                      </button></>
                     )}
                   </div>
                 </div>
@@ -203,7 +197,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
         </div>
       ) : (
         <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded-3xl p-8 border border-zinc-200 dark:border-zinc-800 space-y-3">
-          <p className="text-zinc-500 text-sm font-medium">No orders found for this filter in {selectedLocation}.</p>
+          <p className="text-zinc-500 text-sm font-medium">No orders match this filter.</p>
         </div>
       )}
     </div>

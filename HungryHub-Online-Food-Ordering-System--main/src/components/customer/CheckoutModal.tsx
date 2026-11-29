@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { X, Truck, Check, Package } from 'lucide-react';
+import { TruckConfirmation } from './TruckConfirmation';
+import { X } from 'lucide-react';
 import { CartItem, Coupon, Order, Restaurant, UserProfile } from '../../types';
 import * as api from '../../api';
 import { openPayment } from '../../razorpay';
@@ -22,7 +23,8 @@ export function CheckoutModal({
   onPlaced,
   onTrack,
 }: Props) {
-  const saved = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+  const localAddresses = user.addresses.filter(a => !restaurant?.city || a.city.trim().toLowerCase() === restaurant.city.trim().toLowerCase());
+  const saved = localAddresses.find(a => a.isDefault) || localAddresses[0];
   const [address, setAddress] = useState({
     addressLine: saved?.addressLine || '',
     city: restaurant?.city || saved?.city || '',
@@ -127,11 +129,6 @@ export function CheckoutModal({
         </button>
         {receipt ? (
           <div role="status">
-            <div className="hh-road" aria-hidden="true">
-              <Package className="hh-parcel" />
-              <Truck className="hh-truck" />
-              <Check className="hh-tick" />
-            </div>
             <h2 id="checkout-title">Order placed</h2>
             <p>
               {receipt.id} · {receipt.restaurantName}
@@ -140,9 +137,7 @@ export function CheckoutModal({
               {receipt.paymentMethod === 'COD' ? 'Pay on delivery' : 'Test payment confirmed'} · ₹
               {receipt.total.toFixed(2)}
             </p>
-            <button className="hh-primary" onClick={() => onTrack(receipt)}>
-              Track order
-            </button>
+
           </div>
         ) : (
           <>
@@ -210,11 +205,14 @@ export function CheckoutModal({
               </form>
             )}
             {error && <p role="alert">{error}</p>}
-            {pending ? (
-              <>
-                <button className="hh-primary" disabled={!!busy} onClick={() => submit()}>
-                  {busy || 'Continue checkout'}
-                </button>
+          </>
+        )}
+        <TruckConfirmation confirmed={!!receipt}
+          label={busy || (pending ? 'Continue checkout' : (method === 'COD' ? 'Place cash order · ' : 'Pay in test mode · ') + displayAmount)}
+          busy={!!busy || (!pending && !cartItems.length)}
+          retry={!receipt && pending ? () => void submit() : undefined} />
+        {receipt && <button className="hh-primary" onClick={() => onTrack(receipt)}>Track order</button>}
+        {!receipt && pending && <>
                 <button className="hh-link" disabled={!!busy} onClick={() => submit(true)}>
                   Check order status
                 </button>
@@ -253,14 +251,7 @@ export function CheckoutModal({
                 >
                   Change checkout details
                 </button>
-              </>
-            ) : (
-              <button className="hh-primary" form="hh-checkout" disabled={!!busy || !cartItems.length}>
-                {busy || (method === 'COD' ? 'Place cash order · ' : 'Pay in test mode · ') + displayAmount}
-              </button>
-            )}
-          </>
-        )}
+        </>}
       </section>
     </div>
   );

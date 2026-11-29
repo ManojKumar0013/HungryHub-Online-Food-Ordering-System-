@@ -1,129 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import { Order, OrderStatus } from '../../types';
-import { X, CheckCircle2, Clock, Phone, MessageSquare, MapPin, Bike, ShieldCheck, ChevronRight, AlertCircle } from 'lucide-react';
+import { Bike, Check, ChefHat, ClipboardCheck, Clock, CookingPot, House, MapPin, PackageCheck, Phone, Store, X } from 'lucide-react';
+import { Order } from '../../types';
+import { CustomerDialog } from '../CustomerDialog';
+import './tracking.css';
 
-interface OrderTrackingModalProps {
-  order: Order | null;
-  onClose: () => void;
-}
+const stages = [
+  { name: 'Placed', icon: ClipboardCheck, title: 'Order received', description: 'Your order is in the restaurant’s queue.' },
+  { name: 'Preparing', icon: ChefHat, title: 'The kitchen has started', description: 'The team is preparing the ingredients for your order.' },
+  { name: 'Cooking', icon: CookingPot, title: 'On the stove', description: 'The kitchen is cooking your dishes.' },
+  { name: 'Packed', icon: PackageCheck, title: 'Packed for pickup', description: 'Your order is ready for the handover to a rider.' },
+  { name: 'Out for Delivery', icon: Bike, title: 'On the way to you', description: 'Your rider has collected your order.' },
+  { name: 'Delivered', icon: House, title: 'Your order has arrived', description: 'Delivery is complete. Your receipt is below.' },
+] as const;
+const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const placedAt = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 
-export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
-  order,
-  onClose,
-}) => {
+export function OrderTrackingModal({ order, onClose }: { order: Order | null; onClose: () => void }) {
   if (!order) return null;
-
-  const stages: OrderStatus[] = ['Placed', 'Preparing', 'Cooking', 'Packed', 'Out for Delivery', 'Delivered'];
-  const currentStageIndex = stages.indexOf(order.status);
+  const current = stages.findIndex(s => s.name === order.status);
+  const stage = stages[current];
+  const StatusIcon = stage?.icon ?? X;
+  const onRoad = order.status === 'Out for Delivery';
+  const cashDue = order.paymentMethod === 'COD' && order.paymentStatus === 'Pending' && order.status !== 'Cancelled';
+  const payment = cashDue ? 'Due on delivery' : order.paymentStatus === 'Pending' ? 'Payment pending' : order.paymentStatus;
+  const address = [order.deliveryAddress?.addressLine, order.deliveryAddress?.city, order.deliveryAddress?.zipCode].filter(Boolean).join(', ');
+  const placed = new Date(order.createdAt);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden my-6">
-        {/* Top Header */}
-        <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-800/50">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-bold text-sm text-[#FF6B00]">{order.id}</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] uppercase">
-                {order.status}
-              </span>
-            </div>
-            <p className="text-xs text-zinc-500 mt-0.5">Estimated Arrival: <strong className="text-zinc-800 dark:text-zinc-200">{order.estimatedDeliveryTime}</strong></p>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500">
-            <X className="w-5 h-5" />
-          </button>
+    <CustomerDialog label="tracking-title" onClose={onClose} className="tracking-dialog">
+      <header className="track-head">
+        <div className="track-top"><span>Order tracking · {order.id}</span>
+          <button aria-label="Close tracking" onClick={onClose}><X size={20}/></button>
         </div>
-
-        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-          {/* Timeline Stages */}
-          <div>
-            <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-4">Order Progress Timeline</h4>
-            <div className="relative flex items-center justify-between">
-              {/* Connecting Bar */}
-              <div className="absolute top-1/2 left-0 right-0 h-1 bg-zinc-200 dark:bg-zinc-800 -translate-y-1/2 z-0" />
-              <div
-                className="absolute top-1/2 left-0 h-1 bg-[#FF6B00] -translate-y-1/2 z-0 transition-all duration-500"
-                style={{ width: `${(currentStageIndex / (stages.length - 1)) * 100}%` }}
-              />
-
-              {stages.map((stg, idx) => {
-                const isPassed = idx <= currentStageIndex;
-                const isCurrent = idx === currentStageIndex;
-                return (
-                  <div key={stg} className="relative z-10 flex flex-col items-center">
-                    <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
-                        isPassed
-                          ? 'bg-[#FF6B00] text-white ring-4 ring-[#FF6B00]/20'
-                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-400'
-                      } ${isCurrent ? 'scale-125' : ''}`}
-                    >
-                      {idx + 1}
-                    </div>
-                    <span
-                      className={`mt-2 text-[10px] font-bold text-center max-w-[65px] ${
-                        isPassed ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400'
-                      }`}
-                    >
-                      {stg}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Delivery Partner Details Card */}
-          {order.driverName && (
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <img
-                  src={order.driverAvatar || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80'}
-                  alt={order.driverName}
-                  className="w-12 h-12 rounded-2xl object-cover border-2 border-[#FF6B00]"
-                />
-                <div>
-                  <h5 className="font-bold text-sm text-zinc-900 dark:text-zinc-100">{order.driverName}</h5>
-                  <p className="text-xs text-zinc-500">Delivery partner</p>
-                  <p className="text-[11px] font-mono text-[#FF6B00] font-bold mt-0.5">
-                    Delivery OTP: <span className="bg-amber-500/10 px-1.5 py-0.5 rounded text-amber-600 dark:text-amber-400">{order.otp || '—'}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <a
-                  href={`tel:${order.driverPhone}`}
-                  className="p-3 rounded-2xl bg-emerald-500 text-white hover:bg-emerald-600 transition-all shadow-md shadow-emerald-500/20"
-                  title="Call rider"
-                >
-                  <Phone className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* Order Details List */}
-          <div className="space-y-2 text-xs">
-            <h5 className="font-bold text-zinc-400 uppercase tracking-wider">Ordered Items</h5>
-            <div className="space-y-1 bg-zinc-50 dark:bg-zinc-800/40 p-3 rounded-2xl border border-zinc-200/50 dark:border-zinc-700/50">
-              {order.items.map((item) => (
-                <div key={item.id} className="flex justify-between text-zinc-700 dark:text-zinc-300">
-                  <span>{item.quantity}x {item.food.name}</span>
-                  <span className="font-bold">₹{item.itemTotal.toFixed(2)}</span>
-                </div>
-              ))}
-              <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700 flex justify-between font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                <span>{order.paymentStatus === 'Paid' ? 'Paid' : 'Due on delivery'} ({order.paymentMethod})</span>
-                <span className="text-[#FF6B00]">₹{order.total.toFixed(2)}</span>
-              </div>
-            </div>
-          </div>
+        <div className="track-summary" aria-live="polite">
+          <span className="track-emblem"><StatusIcon size={31}/></span>
+          <div><h2 id="tracking-title">{stage?.title ?? 'Order cancelled'}</h2>
+            <p>{stage?.description ?? 'This order is closed.'}</p></div>
         </div>
-
-
+        <div className="track-meta"><span><Store size={16}/>{order.restaurantName}</span>
+          {current >= 0 && current < stages.length - 1 && order.estimatedDeliveryTime &&
+            <span><Clock size={16}/>Restaurant estimate · {order.estimatedDeliveryTime}</span>}
+        </div>
+      </header>
+      <div className="track-body">
+        {stage && <section><h3>Order progress</h3>
+          <ol className="track-stages">
+            {stages.map(({name, icon: Icon}, i) => (
+              <li key={name} data-passed={i <= current} aria-current={i === current ? 'step' : undefined}>
+                <span className="track-marker">{i < current ? <Check size={17}/> : <Icon size={17}/>}</span>
+                <span>{name}</span>
+              </li>
+            ))}
+          </ol>
+        </section>}
+        {address && <section className="track-stop"><MapPin size={20}/><div><h3>Delivery address</h3><p>{address}</p></div></section>}
+        {onRoad && <section className="track-handoff">
+          {order.driverName && <div className="track-rider"><Bike size={20}/><div><small>Delivery partner</small><strong>{order.driverName}</strong></div>
+            {order.driverPhone && <a href={'tel:' + order.driverPhone}><Phone size={15}/>Call rider</a>}</div>}
+          {order.otp && <p>Share at handover <strong className="track-code">{order.otp}</strong></p>}
+        </section>}
+        <section className="track-receipt"><h3>Your receipt</h3>
+          {Number.isFinite(placed.getTime()) && <small>Placed {placedAt.format(placed)} IST</small>}
+          <ul>{order.items.map(item => <li key={item.id}><span><b>{item.quantity} ×</b> {item.food.name}
+            {item.selectedVariant && <small>{item.selectedVariant.name}</small>}</span><span>{money.format(item.itemTotal)}</span></li>)}</ul>
+          <dl>{[['Subtotal',order.subtotal],['Delivery',order.deliveryFee],['Tax',order.tax],...(order.discount ? [['Discount',-order.discount]] : [])].map(([label,amount]) =>
+            <div key={label}><dt>{label}</dt><dd>{money.format(Number(amount))}</dd></div>)}
+            <div className="track-total"><dt>{payment} · {order.paymentMethod}</dt><dd>{money.format(order.total)}</dd></div>
+          </dl>
+        </section>
       </div>
-    </div>
+    </CustomerDialog>
   );
-};
+}

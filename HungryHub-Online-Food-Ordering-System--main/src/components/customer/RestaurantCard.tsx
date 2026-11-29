@@ -23,7 +23,7 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
       {/* Image Container */}
       <div className="relative h-48 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         <img
-          src={restaurant.image}
+          loading="lazy" src={restaurant.image}
           alt={restaurant.name}
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
         />
@@ -39,8 +39,8 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
         {/* Rating Badge */}
         <div className="absolute top-3 left-3 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md px-2.5 py-1 rounded-xl flex items-center gap-1 font-bold text-xs shadow-sm text-zinc-900 dark:text-zinc-100">
           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-          <span>{restaurant.rating}</span>
-          <span className="text-zinc-400 font-normal">({restaurant.reviewCount})</span>
+          <span>{restaurant.reviewCount ? restaurant.rating : 'New'}</span>
+          {restaurant.reviewCount > 0 && <span className="text-zinc-400 font-normal">({restaurant.reviewCount})</span>}
         </div>
 
         {/* Discount / Promo Badge */}
@@ -75,7 +75,7 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
           </div>
           <div className="flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-zinc-400" />
-            <span>{restaurant.distance}</span>
+            <span>{restaurant.distance || restaurant.city}</span>
           </div>
           {restaurant.isFreeDelivery && (
             <span className="ml-auto text-[11px] font-bold text-[#FF6B00] uppercase tracking-wide">
