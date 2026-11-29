@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 
+import { query } from './db.js';
 import { webhook } from './checkout.js';
 import { HttpError } from './utils/errors.js';
 import { pathToFileURL } from 'node:url';
@@ -21,6 +22,18 @@ app.post('/api/payments/webhook', express.raw({ type:'application/json' }), webh
 app.use(express.json({limit:'64kb'}));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/api/ready', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    // A zero-row query checks the deployed schema without reading customer records.
+    await query(`SELECT p.checkout_key, p.request_hash, p.gateway_order, p.gateway_payment,
+                        o.otp_failures, o.otp_retry_at, d.service_city
+                 FROM payment p, orders o, delivery_partner d LIMIT 0`);
+    res.json({ status: 'ready', checkoutApiVersion: 1 });
+  } catch {
+    res.status(503).json({ status: 'unavailable', checkoutApiVersion: 1 });
+  }
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/restaurants', restaurantRoutes);

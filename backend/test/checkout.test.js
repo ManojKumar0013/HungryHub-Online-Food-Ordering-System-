@@ -65,6 +65,21 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
     assert.equal(res.status, want, method + ' ' + path + ' ' + JSON.stringify(result));
     return result;
   }
+  await t.test('readiness follows the checkout schema and leaves liveness available', async () => {
+    const ready = { status: 'ready', checkoutApiVersion: 1 };
+    assert.deepEqual(await call('/ready'), ready);
+    await pool.query('ALTER TABLE payment RENAME COLUMN gateway_order TO not_yet_migrated');
+    try {
+      assert.deepEqual(await call('/ready', null, 'GET', undefined, 503), {
+        status: 'unavailable', checkoutApiVersion: 1,
+      });
+      assert.deepEqual(await call('/health'), { status: 'ok' });
+    } finally {
+      await pool.query('ALTER TABLE payment RENAME COLUMN not_yet_migrated TO gateway_order');
+    }
+    assert.deepEqual(await call('/ready'), ready);
+    await call('/orders/checkout', null, 'POST', {}, 401);
+  });
   const password = 'integration-password-only';
   async function customer(email) {
     return call(
@@ -161,7 +176,7 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
       );
       checkoutInput = input();
       const result = await Promise.all(
-        [1, 2].map(() => call('/orders', auth.customer, 'POST', checkoutInput)),
+        ['/orders/checkout', '/orders'].map((path) => call(path, auth.customer, 'POST', checkoutInput)),
       );
       [session] = result;
       assert.deepEqual(result[0], result[1]);

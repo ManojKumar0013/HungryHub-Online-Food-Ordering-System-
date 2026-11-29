@@ -4,7 +4,7 @@ Use Node 22 or newer and PostgreSQL. The browser, Express API and database run a
 
 ## 1. Configure the backend
 
-On Render set the service root to `backend`, the build command to `npm ci`, and the start command to `npm start`. Add these environment variables privately.
+In the existing HungryHub Render web service, select the GitHub repository and branch `main`. Use root directory `backend`, build command `npm ci`, start command `npm run start:render`, and health check path `/api/ready`. The start command runs the migration against the existing database and starts Express only after it succeeds. For a new, empty database, initialize it once as described below. Add these environment variables privately.
 
 | Variable | Value |
 | --- | --- |
@@ -50,7 +50,7 @@ All four roles use the same sign-in form. The stored account role opens the corr
 
 1. Open the Razorpay dashboard in **Test Mode**. Generate a test key pair for Render and enable automatic capture.
 2. Add the HTTPS webhook `https://YOUR-RENDER-HOST/api/payments/webhook`. Subscribe to `payment.captured`. Use the same webhook secret as Render.
-3. Deploy the API and visit `https://YOUR-RENDER-HOST/api/health`.
+3. On Render choose **Manual Deploy → Deploy latest commit**. Confirm the deployed commit matches GitHub and open `https://YOUR-RENDER-HOST/api/ready`. Expect HTTP 200 with `{"status":"ready","checkoutApiVersion":1}`. A 404 here means this release is missing at that URL. A 503 means the API started but could not read the required database schema. Check the Render deploy logs, database connection and migration result. The older `/api/health` endpoint only checks whether Express is running. Readiness does not contact Razorpay or validate its keys.
 4. In Vercel set the root directory to `HungryHub-Online-Food-Ordering-System--main`, choose Vite, use `npm run build` and output `dist`. Set `VITE_API_URL=https://YOUR-RENDER-HOST/api`, then rebuild. The frontend receives the public Razorpay key ID during checkout.
 5. In a browser, sign up, add a dish, enter an address in the restaurant’s city and choose **Razorpay · Test mode**. Use Razorpay’s published test payment details. The receipt displays the HungryHub order number and the delivery-truck animation after capture.
 6. Try closing the payment window. The same checkout can be resumed after a refresh in that tab. If a payment was submitted, use **Check order status**. A signed capture webhook can confirm the order while the customer is away.
