@@ -67,3 +67,11 @@ The account dashboard supplies test methods and determines which payment options
 Start the API with `npm start` from `backend`. In the Vite directory run `npm ci` and `npm run dev`. The default local API URL is `http://localhost:4000/api`.
 
 From `backend`, set `TEST_DATABASE_URL` to a disposable PostgreSQL database and run `npm test`. The suite creates and drops its own temporary schema and replaces the external gateway with a test fixture. From the Vite directory, run `npm run lint` and `npm run build`.
+
+### Password recovery
+
+Sign-up and password reset accept passwords of eight or more characters, up to bcrypt's 72-byte limit. Customers and business accounts receive a private backup code on their first sign-in with the updated form, or immediately after registration. Save it in a password manager. Choose **Forgot password?** to enter the account email, code, and new password. A successful reset uses the code once and signs out existing sessions.
+
+For optional email delivery, configure `RESEND_API_KEY` and `PASSWORD_RESET_FROM` privately on the backend. Use a sender verified by Resend. Redeploy the backend to enable **Email me a code**. Email codes expire after 15 minutes.
+
+For an existing user who cannot sign in and has no saved code, the operator can verify the account holder through a trusted channel and run `npm run account:recovery -- account@example.com` from the configured backend in a private interactive terminal. Give the temporary code only to the verified account holder. It expires after 15 minutes.

@@ -1,3 +1,4 @@
+import { enrollBackup, issueTemporaryCode, resetPassword, sendResetEmail, validatePassword } from '../passwordRecovery.js';
 import bcrypt from 'bcryptjs';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { query, transaction } from '../db.js';
@@ -72,7 +73,7 @@ router.post('/login', limit, async (req, res) => {
     401,
     'Invalid email or password.',
   );
-  res.json({ token: signToken(user), user: await profile(user.user_id) });
+  res.set('Cache-Control', 'no-store').json(await session(user, req.body.includeRecoveryCode === true));
 });
 
 router.post('/register', limit, async (req, res) => {
@@ -84,11 +85,7 @@ router.post('/register', limit, async (req, res) => {
     400,
     'Enter a valid email.',
   );
-  check(
-    typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72,
-    400,
-    'Use a password of 10 characters or more, up to 72 bytes.',
-  );
+  validatePassword(password);
   check(
     typeof phone === 'string' && /^\+?[\d ()-]{10,20}$/.test(phone),
     400,
@@ -99,13 +96,43 @@ router.post('/register', limit, async (req, res) => {
     const {
       rows: [user],
     } = await client.query(
-      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'Customer') ON CONFLICT DO NOTHING RETURNING user_id",
+      "INSERT INTO app_user(name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'Customer') ON CONFLICT DO NOTHING RETURNING user_id,session_version",
       [name.trim(), email.trim().toLowerCase(), phone, hash],
     );
     check(user, 409, 'An account already uses this email.');
     await client.query('INSERT INTO customer(user_id) VALUES ($1)', [user.user_id]);
     return user;
   });
-  res.status(201).json({ token: signToken(user), user: await profile(user.user_id) });
+  res.status(201).set('Cache-Control', 'no-store').json(await session(user, req.body.includeRecoveryCode === true));
 });
+async function session(user, includeRecoveryCode) {
+  return { token: signToken(user), user: await profile(user.user_id), recoveryCode: includeRecoveryCode ? await enrollBackup(user) : undefined };
+}
+
+function recoveryEmail(body) {
+  const email = body?.email;
+  check(typeof email === 'string' && email.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()), 400, 'Enter a valid email.');
+  return email.trim();
+}
+
+const emailEnabled = () => Boolean(process.env.RESEND_API_KEY && process.env.PASSWORD_RESET_FROM);
+
+router.get('/recovery-options', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ email: emailEnabled() });
+});
+
+router.post('/forgot-password', limit, async (req, res) => {
+  const email = recoveryEmail(req.body);
+  check(emailEnabled(), 503,
+    'Email recovery is unavailable. Use your saved code or ask the HungryHub operator for a temporary code.');
+  const ticket = await issueTemporaryCode(email);
+  if (ticket) void sendResetEmail(ticket);
+  res.status(202).json({ message: 'If your account can receive email, a code will arrive shortly.' });
+});
+
+router.post('/reset-password', limit, async (req, res) => {
+  await resetPassword(recoveryEmail(req.body), req.body.code, req.body.password);
+  res.status(204).end();
+});
+
 export default router;
