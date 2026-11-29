@@ -73,6 +73,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
   // New Food Item Form State
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newImage, setNewImage] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPrice, setNewPrice] = useState('185.00');
   const [newCategory, setNewCategory] = useState('Pizza');
@@ -93,7 +94,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
       name: newName,
       description: newDesc || 'Freshly prepared kitchen specialty.',
       price: parseFloat(newPrice) || 18.5,
-      image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80',
+      image: newImage.trim(),
       category: newCategory,
       isVeg: newIsVeg,
       rating: 5.0,
@@ -105,6 +106,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
 
     onAddFoodItem(newItem);
     setNewName('');
+    setNewImage('');
     setNewDesc('');
     setShowAddModal(false);
   };
@@ -383,7 +385,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <form
             onSubmit={handleCreateFood}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4"
+            className="max-h-[90dvh] overflow-y-auto w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4"
           >
             <h3 className="font-display font-bold text-lg text-zinc-900 dark:text-zinc-100">Add New Dish to Menu</h3>
 
@@ -395,6 +397,20 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="E.g. Truffle Gnocchi"
+                className="w-full p-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 border-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="dish-photo" className="block text-xs font-bold text-zinc-500 uppercase mb-1">Dish photo URL</label>
+              <input
+                id="dish-photo"
+                type="url"
+                pattern="https?://.+"
+                required
+                value={newImage}
+                onChange={(e) => setNewImage(e.target.value)}
+                placeholder="https://example.com/your-dish.jpg"
                 className="w-full p-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 border-none"
               />
             </div>

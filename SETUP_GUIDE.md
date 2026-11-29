@@ -32,6 +32,8 @@ From `backend`, run `npm ci` first. Point `DATABASE_URL` at the intended databas
 | New, empty database | `npm run db:setup` | Initializes tables, sample restaurants, dishes and coupons, then applies migrations. |
 | Existing HungryHub database | `npm run db:migrate` | Adds checkout, payment and delivery fields in a transaction. Existing orders are retained. |
 
+Deploy the frontend from this revision before restarting Render. It serves the generated sample dish images under `/menu/`. The backend migration then points each matching sample dish at its own image and preserves photos supplied by staff.
+
 Run the migration before routing traffic to the upgraded API. If an older database has emails differing only by case, reconcile those accounts before retrying the migration. Existing records marked paid by the old demo checkout are historical data without Razorpay capture evidence. Use a fresh staging database for your first end-to-end test.
 
 ## 3. Provide accounts for the four portals

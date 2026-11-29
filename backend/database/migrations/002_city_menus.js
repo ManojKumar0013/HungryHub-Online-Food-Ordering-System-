@@ -13,7 +13,7 @@ const dish = (name, category, price, isVeg, photo, description) => ({ name, cate
 const existing = (city, name, dishes) => ({ city, name, dishes });
 const kitchen = (city, name, area, cuisine, price, photo, dishes) => ({ city, name, area, cuisine, price, photo, dishes });
 
-const kitchens = [
+export const kitchens = [
   existing('Hyderabad', 'Bawarchi Biryani House', [
     dish('Bagara Rice & Mirchi Salan', regional, 189, true, 'rice', 'Spiced rice with long green chillies in a sesame and peanut gravy.'),
     dish('Chicken Seekh Plate', north, 245, false, 'grill', 'Charcoal-grilled chicken skewers with onion rings and mint chutney.'),
