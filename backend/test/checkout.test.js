@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { expandMenus } from '../database/migrations/004_expand_menus.js';
 import { addCityMenus } from '../database/migrations/002_city_menus.js';
 import bcrypt from 'bcryptjs';
 
@@ -53,6 +54,27 @@ test('HungryHub account, payment and delivery lifecycle', async (t) => {
     const item = await pool.query("SELECT price FROM menu_item WHERE name='Puneri Misal Pav'");
     assert.equal(item.rowCount, 1);
     assert.equal(Number(item.rows[0].price), 123);
+  });
+  await t.test('menu expansion fills each kitchen to eleven distinct dishes and runs only once', async () => {
+    const { transaction } = await import('../src/db.js');
+    await transaction(expandMenus);
+    const { rows } = await pool.query(`
+      SELECT restaurant_id, count(*)::int AS total, count(DISTINCT lower(name))::int AS names,
+             count(*) FILTER (WHERE is_available)::int AS available
+      FROM menu_item GROUP BY restaurant_id`);
+    assert.equal(rows.length, 16);
+    assert.ok(rows.every(r => r.total === 11 && r.names === 11 && r.available === 11));
+    const dish = await pool.query("SELECT * FROM menu_item JOIN restaurant USING(restaurant_id) WHERE menu_item.name='Ven Pongal'");
+    assert.equal(dish.rows[0].city, 'Chennai');
+    assert.equal(dish.rows[0].is_veg, true);
+    assert.deepEqual(dish.rows[0].ingredients, ['Rice', 'Moong dal', 'Pepper']);
+    await pool.query("UPDATE menu_item SET price=132 WHERE name='Ven Pongal'");
+    await transaction(expandMenus);
+    const after = await pool.query("SELECT price FROM menu_item WHERE name='Ven Pongal'");
+    assert.equal(after.rowCount, 1);
+    assert.equal(Number(after.rows[0].price), 132);
+    const original = await pool.query("SELECT price FROM menu_item WHERE name='Puneri Misal Pav'");
+    assert.equal(Number(original.rows[0].price), 123);
   });
   const { app } = await import('../src/server.js');
   const server = app.listen(0, '127.0.0.1');
